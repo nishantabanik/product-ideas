@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   ReactFlow, ReactFlowProvider, getNodesBounds, getViewportForBounds, Background, Controls, MiniMap, Handle, Position, addEdge, useEdgesState, useNodesState, useReactFlow, getBezierPath, BaseEdge,
-  useInternalNode, ConnectionMode, MarkerType,
+  useInternalNode, ConnectionMode,
   type Connection, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -130,7 +130,7 @@ function borderPoint(n: InternalNode, tx: number, ty: number) {
 
 /** Floating, direction-aware edge: always drawn source → target (the drag's start → end), whatever handles were
  *  used or wherever the nodes move. Marching dashes + a packet dot + arrowhead all flow toward the target. */
-function FlowEdge({ id, source, target, data, selected, markerEnd }: EdgeProps<Edge<{ rps?: number; color?: string }>>) {
+function FlowEdge({ id, source, target, data, selected }: EdgeProps<Edge<{ rps?: number; color?: string }>>) {
   const s = useInternalNode(source), t = useInternalNode(target)
   if (!s || !t) return null
   const sc = { x: s.internals.positionAbsolute.x + (s.measured.width ?? 240) / 2, y: s.internals.positionAbsolute.y + (s.measured.height ?? 90) / 2 }
@@ -138,12 +138,14 @@ function FlowEdge({ id, source, target, data, selected, markerEnd }: EdgeProps<E
   const a = borderPoint(s, tc.x, tc.y), b = borderPoint(t, sc.x, sc.y)
   const [path, lx, ly] = getBezierPath({ sourceX: a.x, sourceY: a.y, sourcePosition: a.pos, targetX: b.x, targetY: b.y, targetPosition: b.pos })
   const color = data?.color ?? 'var(--accent)'
+  const arrowAngle = { [Position.Left]: 0, [Position.Right]: 180, [Position.Top]: 90, [Position.Bottom]: -90 }[b.pos]
   const rps = data?.rps ?? 0
   const dur = rps > 0 ? Math.max(0.6, 2.4 - Math.log10(rps + 1) * 0.45) : 2.4
   return (
     <g className="sda-edge">
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ stroke: color, strokeOpacity: 0.3, strokeWidth: selected ? 5 : 3 }} />
+      <BaseEdge id={id} path={path} style={{ stroke: color, strokeOpacity: 0.3, strokeWidth: selected ? 5 : 3 }} />
       <path d={path} className="sda-edge-path" fill="none" style={{ stroke: color, strokeWidth: selected ? 2.5 : 1.8 }} />
+      <path d="M -16 -10 L 0 0 L -16 10" transform={`translate(${b.x} ${b.y}) rotate(${arrowAngle})`} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
       <circle r={4} className="sda-dot" fill={color} style={{ filter: `drop-shadow(0 0 4px ${color})` }}>
         <animateMotion dur={`${dur}s`} repeatCount="indefinite" path={path} />
       </circle>
@@ -472,7 +474,7 @@ function Inner({ problem, initial, onChange, paletteSlot, resetKey, loadDesign, 
   const viewEdges = edges.map(e => {
     const src = nodes.find(n => n.id === e.source)
     const color = colorOf(src ? COMPONENT_MAP[src.data.type] : undefined)
-    return { ...e, type: 'flow', markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 }, data: { rps: sim.edgeRps[`${e.source}->${e.target}`], color } }
+    return { ...e, type: 'flow', data: { rps: sim.edgeRps[`${e.source}->${e.target}`], color } }
   })
 
   const killRandom = () => {
