@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Code2, ExternalLink, Lightbulb, Play, Square, Terminal } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LOCAL_CLOUD_LABS } from '../content/local-labs'
@@ -57,8 +57,83 @@ function IaCCard({ label, value }: { label: string; value: LocalIaCPath }) {
 
 type LabSession = { id: string; token: string; challenge: string; files: string[] }
 type RunnerResult = { code?: number; output?: string; passed?: boolean; error?: string; path?: string; bytes?: number }
+type RuntimeEngine = { id: string; name: string; installed: boolean; running: boolean; note?: string }
+type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
 
 const RUNNER = 'http://127.0.0.1:47821'
+const RUNTIME_OPTIONS: { name: string; url: string; engine: string; note: string }[] = [
+  { name: 'Docker Desktop', url: 'https://www.docker.com/products/docker-desktop/', engine: 'docker', note: 'Recommended on macOS and Windows.' },
+  { name: 'Podman Desktop', url: 'https://podman-desktop.io/downloads', engine: 'podman', note: 'Free and open source. Runs a small Linux VM.' },
+  { name: 'Rancher Desktop', url: 'https://rancherdesktop.io/', engine: 'docker', note: 'Docker-compatible. Choose the dockerd (moby) engine.' },
+  { name: 'Kind', url: 'https://kind.sigs.k8s.io/docs/user/quick-start/', engine: 'kind', note: 'Kubernetes in Docker. Still needs Docker or Podman running.' },
+  { name: 'k3s', url: 'https://docs.k3s.io/quick-start', engine: 'k3s', note: 'Linux Kubernetes. Labs cannot run on k3s alone yet.' },
+]
+
+function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStatus | null; helperOnline: boolean | null; onCheck: () => void }) {
+  const helperStatus = helperOnline === null ? 'checking…' : helperOnline ? 'connected' : 'not running'
+  return <section className="rounded-xl border border-line bg-surface p-4 space-y-4 text-sm" aria-label="Set up a local container runtime">
+    <div className="space-y-1">
+      <h4 className="font-semibold">Set up a local container runtime</h4>
+      <p className="text-muted">The lab helper checks Podman Desktop or Docker on this computer, then starts the isolated lab containers. Keep the helper running while you use the lab.</p>
+    </div>
+    <div className="space-y-1">
+      <div className="font-semibold">1. Lab helper · {helperStatus}</div>
+      {!helperOnline && <p className="text-muted">In the product-ideas repository, open <code>apps/system-design-academy</code> and run <code>npm run lab:runner</code>. Keep that terminal open.</p>}
+    </div>
+    <div className="space-y-2">
+      <div className="font-semibold">2. Install one runtime</div>
+      <ul className="space-y-2">
+        {RUNTIME_OPTIONS.map(option => {
+          const engine = runtime?.engines.find(e => e.id === option.engine)
+          const status = !engine ? '' : engine.running ? 'Detected and running' : engine.installed ? 'Installed, not running. Start it.' : 'Not installed'
+          return <li key={option.name} className="rounded-lg border border-line bg-surface-2 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <a href={option.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">{option.name}</a>
+              {status && <span className={`chip text-[10px] ${engine?.running ? 'text-ok' : ''}`}>{status}</span>}
+            </div>
+            <p className="text-xs text-muted mt-1">{option.note}</p>
+          </li>
+        })}
+      </ul>
+    </div>
+    {helperOnline && !runtime?.ready && <p className="text-warn">No supported runtime is running yet. Start Podman Desktop (or Docker Desktop), then check again.</p>}
+    <div className="flex flex-wrap items-center gap-3">
+      <button className="btn btn-ghost text-sm" onClick={onCheck}>Check again</button>
+      <span className="text-xs text-muted">After a runtime is detected, choose Start lab.</span>
+    </div>
+  </section>
+}
+
+function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
+  const sessionKey = `sda-local-lab-${lab.id}`
+  const [session, setSession] = useState<LabSession | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(sessionKey) || 'null') } catch { return null }
+  })
+  const [busy, setBusy] = useState(false)
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
+  const [helperOnline, setHelperOnline] = useState<boolean | null>(null)
+  const [wantStart, setWantStart] = useState(false)
+  const activeRuntime = runtime?.engines.find(engine => engine.running)
+  const checkRuntime = useCallback(async () => {
+    try {
+      const response = await fetch(`${RUNNER}/runtime`)
+      if (!response.ok) throw new Error(`Runner returned ${response.status}`)
+      setRuntime(await response.json() as RuntimeStatus)
+      setHelperOnline(true)
+    } catch {
+      setRuntime(null)
+      setHelperOnline(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (session) return
+    void checkRuntime()
+    const timer = window.setInterval(() => void checkRuntime(), 4000)
+    return () => window.clearInterval(timer)
+  }, [session, checkRuntime])
+  useEffect(() => {
+    if (wantStart && runtime?.ready && !session && !busy) { setWantStart(false); void start() }
+  }, [wantStart, runtime, session, busy])
 const TERRAFORM_APPLY = 'terraform init -input=false && terraform plan -out=local.plan && terraform apply -auto-approve local.plan'
 const CLI_EXAMPLES: Record<string, string> = {
   'aws-s3-local': `aws s3 mb s3://local-s3-lab 2>/dev/null || true
@@ -82,12 +157,6 @@ const CLEANUP_COMMANDS: Record<string, string> = {
   'gcp-pubsub-local': `if terraform state list 2>/dev/null | grep -q 'google_pubsub_'; then terraform destroy -auto-approve -input=false; else gcloud pubsub subscriptions delete local-subscription --quiet 2>/dev/null || true; gcloud pubsub topics delete local-topic --quiet; fi`,
 }
 
-function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
-  const sessionKey = `sda-local-lab-${lab.id}`
-  const [session, setSession] = useState<LabSession | null>(() => {
-    try { return JSON.parse(sessionStorage.getItem(sessionKey) || 'null') } catch { return null }
-  })
-  const [busy, setBusy] = useState(false)
   const terminal = useRef<LabTerminal>(null)
   const [terraform, setTerraform] = useState(() => typeof window === 'undefined' ? '' : sessionStorage.getItem(`${sessionKey}-terraform`) ?? '')
   const [moduleTerraform, setModuleTerraform] = useState('')
@@ -139,7 +208,7 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
 }`)
       sessionStorage.setItem(`${sessionKey}-terraform`, result.starter)
       setOutput('')
-    } catch (error) { setOutput(error instanceof TypeError ? 'Cannot reach the local runner. Run npm run dev:labs and try again.' : error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setOutput(error instanceof TypeError ? 'The lab helper is not running. In apps/system-design-academy, run npm run lab:runner, then try again.' : error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -188,7 +257,10 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
     <aside className="card self-start bg-surface-2 p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><span className="text-xs font-semibold uppercase tracking-wide text-accent">Guided local scenario · no cloud account</span><h3 className="mt-1 text-lg font-semibold">{scenario.title}</h3><p className="text-sm text-muted">Use standard {lab.provider.toUpperCase()} CLI commands or Terraform in the local sandbox.</p></div>
-        {!session ? <button className="btn btn-primary" onClick={() => void start()} disabled={busy}><Play size={15} /> Start lab</button>
+        {!session ? <div className="flex flex-wrap items-center gap-2">
+          {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The lab helper is not connected. Run npm run lab:runner from apps/system-design-academy, then check again.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+        </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy}><Square size={15} /> Stop</button></div>}
       </div>
       <div className="grid gap-4">
@@ -197,7 +269,7 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
       </div>
       {!session && activeLabId && PILOT_LABS.has(activeLabId)
         ? <p className="text-sm text-warn">An earlier lab session is still active. <Link className="underline" to={`/labs/local-cloud/run/${activeLabId}`}>Return to that lab</Link>, click Start lab to resume it, then Stop before switching providers.</p>
-        : !session && <p className="text-xs text-muted">Run <code>npm run dev:labs</code> from the Academy folder, then click Start lab.</p>}
+        : !session && !runtime?.ready && <RuntimeSetup runtime={runtime} helperOnline={helperOnline} onCheck={() => void checkRuntime()} />}
       {output && <pre role="status" className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{output}</pre>}
     </aside>
     <div className="card flex min-w-0 flex-col overflow-hidden">
@@ -290,7 +362,12 @@ export default function LocalCloudLabs() {
   const [params] = useSearchParams()
   const provider = PROVIDERS.find(item => item.id === params.get('provider')) ?? PROVIDERS[0]
   const labs = LOCAL_CLOUD_LABS.filter(lab => lab.provider === provider.id)
-  const stop = `docker compose --profile ${provider.id} down`
+  const dockerCompose = 'docker compose'
+  const podmanCompose = 'uvx --from podman-compose==1.6.0 podman-compose'
+  const dockerStart = `${dockerCompose} --profile ${provider.id} --profile console up -d ${provider.id} console`
+  const podmanStart = `${podmanCompose} --profile ${provider.id} --profile console up -d ${provider.id} console`
+  const stopDocker = `${dockerCompose} --profile ${provider.id} --profile console down`
+  const stopPodman = `${podmanCompose} --profile ${provider.id} --profile console down`
 
   return (
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-5">
@@ -328,14 +405,16 @@ export default function LocalCloudLabs() {
         {labs.some(lab => !PILOT_LABS.has(lab.id)) && <details className="card px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold">Set up {provider.label} locally</summary>
           <div className="mt-3 space-y-3 text-sm text-muted">
-            <p><a href="/labs/local-cloud/compose.yaml" download className="text-accent hover:underline">Download compose.yaml</a> into a fresh folder and open a terminal there. Start one provider at a time and use the same folder for cleanup.</p>
-            <p>The commands below use Docker Compose. With Podman and uv installed, replace <code>docker compose</code> with <code>uvx --from podman-compose==1.6.0 podman-compose</code>.</p>
-            <CommandList title="Start Floci and the console" commands={[`docker compose --profile ${provider.id} --profile console up -d ${provider.id} console`]} />
-            <p>The emulator listens on <code>localhost:{provider.port}</code>. Once it is running, open the console using the link above. The browser does not execute commands. Use only emulator credentials.</p>
-            {provider.id === 'aws' && <p>The console and Terraform use fake credentials. For read-back, the lab runs AWS CLI through <code>uvx</code>; no AWS login or global CLI install is needed.</p>}
-            {provider.id === 'azure' && <p>AzureRM needs local TLS trust. Use each lab’s Terraform instructions to run it against Floci.</p>}
-            {provider.id === 'gcp' && <p>The emulator project is <code>floci-local</code>. Terraform uses a fake OAuth token and local service endpoints.</p>}
-            <CommandList title="Stop this stack after cleaning up lab resources" commands={[stop]} />
+            <p>For the three guided pilot labs, use <strong>Connect to Lab</strong> below. Start the app’s lab helper with <code>npm run lab:runner</code>; it detects a running Podman or Docker engine and launches the matching emulator, toolbox, and console for you.</p>
+            <p>For the manual GUI path, <a href="/labs/local-cloud/compose.yaml" download className="text-accent hover:underline">download compose.yaml</a> into a fresh folder. Start only one provider at a time. With Podman Desktop, confirm the machine is running using <code>podman info</code>; Podman Compose is invoked through <code>uvx</code> and requires <code>uv</code>.</p>
+            <CommandList title="Start Floci with Docker Compose" commands={[dockerStart]} />
+            <CommandList title="Start Floci with Podman Desktop" commands={[podmanStart]} />
+            <p>The {provider.label} emulator listens on <code>127.0.0.1:{provider.port}</code>; the console listens on <code>127.0.0.1:4500</code>. These endpoints are local emulators, not real cloud accounts. Use only the fake credentials provided in each lab.</p>
+            {provider.id === 'aws' && <p>The guided toolbox supplies the AWS CLI and fake credentials. The manual Terraform path still requires Terraform and uses the local S3 endpoint; no AWS login is needed.</p>}
+            {provider.id === 'azure' && <p>The guided toolbox configures Floci’s local TLS certificate and Azure storage hostname routing. Use the provided toolbox path rather than a host-installed Azure CLI.</p>}
+            {provider.id === 'gcp' && <p>The guided toolbox configures the fake project <code>floci-local</code> and Pub/Sub emulator endpoint. No Google Cloud login is needed.</p>}
+            <CommandList title="Stop the Docker Compose stack after cleaning up lab resources" commands={[stopDocker]} />
+            <CommandList title="Stop the Podman stack after cleaning up lab resources" commands={[stopPodman]} />
           </div>
         </details>}
         {labs.some(lab => lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && (

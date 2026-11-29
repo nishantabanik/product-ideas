@@ -971,7 +971,8 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(html).toContain('target="_blank"')
     expect(html).toContain('rel="noopener noreferrer"')
     expect(html).not.toContain('<iframe')
-    expect(html).toContain('The browser does not execute commands')
+    expect(html).toContain('For the three guided pilot labs, use')
+    expect(html).toContain('uvx --from podman-compose==1.6.0 podman-compose')
     expect(html).toContain('Terraform')
     const azure = await renderRoute('/labs/local-cloud?provider=azure')
     expect(azure).toContain('Set up Azure locally')
@@ -984,7 +985,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     for (const page of [html, azure, gcp]) {
       expect(page.match(/<details name="provider-lab"/g)).toHaveLength(30)
       expect(page).toContain('30 labs')
-      expect(page).toContain('still need end-to-end verification')
+      expect(page).toContain('is not end-to-end verified')
     }
     for (const id of ['aws-s3-local', 'azure-blob-local', 'gcp-pubsub-local']) {
       const route = `/labs/local-cloud/run/${id}`
@@ -999,7 +1000,8 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(workspace).not.toContain('Run command')
       expect(workspace).toContain('Terraform editor')
       expect(workspace).toContain('Solution')
-      expect(workspace).toContain('npm run dev:labs')
+      expect(workspace).toContain('The lab helper checks Podman Desktop or Docker')
+      expect(workspace).toContain('npm run lab:runner')
       expect(workspace).not.toContain('Open Floci GUI')
       expect(workspace).not.toContain('30 labs')
     }

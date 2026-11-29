@@ -19,6 +19,7 @@ const COMMAND_TIMEOUT = 10 * 60_000
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'https://system-design-academy.pages.dev',
   ...(process.env.SDA_LAB_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean),
 ])
 
@@ -212,6 +213,23 @@ function run(bin, args, options = {}) {
   })
 }
 
+async function hasCommand(bin) {
+  return (await run('/bin/sh', ['-c', `command -v ${bin}`], { timeout: 3_000 })).code === 0
+}
+
+/** Reports which container runtimes are installed and running on this computer. Only fixed commands run here. */
+async function detectRuntime() {
+  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
+  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
+  const engines = [
+    { id: 'docker', name: 'Docker-compatible engine (Docker Desktop, Rancher Desktop, OrbStack or Colima)', installed: dockerRunning || await hasCommand('docker'), running: dockerRunning },
+    { id: 'podman', name: 'Podman (Podman Desktop or the podman CLI)', installed: podmanRunning || await hasCommand('podman'), running: podmanRunning },
+    { id: 'kind', name: 'Kind', installed: await hasCommand('kind'), running: false, note: 'Kind runs Kubernetes inside Docker or Podman. Labs use the Docker or Podman engine above.' },
+    { id: 'k3s', name: 'k3s', installed: await hasCommand('k3s'), running: false, note: 'Labs cannot run on k3s alone yet. Use Docker Desktop, Rancher Desktop or Podman.' },
+  ]
+  return { ready: dockerRunning || podmanRunning, engines }
+}
+
 async function selectCompose() {
   if (compose) return compose
   const candidates = [
@@ -367,6 +385,7 @@ async function route(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(204, corsHeaders(origin)); res.end(); return }
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`)
   if (url.pathname === '/health' && req.method === 'GET') { json(res, 200, { ok: true, sessions: sessions.size }, corsHeaders(origin)); return }
+  if (url.pathname === '/runtime' && req.method === 'GET') { json(res, 200, await detectRuntime(), corsHeaders(origin)); return }
   if (url.pathname === '/sessions' && req.method === 'POST') {
     try {
       const { labId } = await body(req)
