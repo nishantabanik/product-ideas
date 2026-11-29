@@ -1,0 +1,14 @@
+services:
+  azure-terraform:
+    profiles: [azure-toolbox]
+    build:
+      context: .
+      dockerfile: Dockerfile.azure
+    volumes:
+      - ./:/lab
+    working_dir: /lab
+    extra_hosts:
+      - "sdabloblab.blob.core.windows.net:127.0.0.1"
+      - "sdabloblab.queue.core.windows.net:127.0.0.1"
+      - "sdabloblab.table.core.windows.net:127.0.0.1"
+      - "sdaprivatelab.blob.core.windows.net:127.0.0.1"

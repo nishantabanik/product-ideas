@@ -1,0 +1,8 @@
+services:
+  floci-gcp:
+    image: docker.io/floci/floci-gcp:0.13.0
+    ports:
+      - "127.0.0.1:4588:4588"
+    environment:
+      FLOCI_GCP_DEFAULT_PROJECT_ID: floci-local
+      FLOCI_GCP_STORAGE_MODE: memory

@@ -1,0 +1,34 @@
+services:
+  aws:
+    image: docker.io/floci/floci:2.5.0
+    profiles: [aws]
+    ports:
+      - "127.0.0.1:4566:4566"
+  azure:
+    image: docker.io/floci/floci-az:0.17.0
+    profiles: [azure]
+    ports:
+      - "127.0.0.1:4577:4577"
+    environment:
+      FLOCI_AZ_TLS_ENABLED: "true"
+      FLOCI_AZ_HOSTNAME: azure
+  gcp:
+    image: docker.io/floci/floci-gcp:0.13.0
+    profiles: [gcp]
+    ports:
+      - "127.0.0.1:4588:4588"
+    environment:
+      FLOCI_GCP_DEFAULT_PROJECT_ID: floci-local
+  console:
+    image: docker.io/floci/floci-ui:0.8.0
+    profiles: [console]
+    ports:
+      - "127.0.0.1:4500:4500"
+    environment:
+      FLOCI_ENDPOINT: http://aws:4566
+      FLOCI_AZURE_ENDPOINT: http://azure:4577
+      FLOCI_GCP_ENDPOINT: http://gcp:4588
+      FLOCI_GCP_PROJECT: floci-local
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test

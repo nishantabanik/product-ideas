@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "./themes/fonts.css";
+@import "./themes/presets.css";
+
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--status-ok, #22c55e);
+  --color-warn: var(--status-warn, #f59e0b);
+  --color-bad: var(--status-bad, #ef4444);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-head);
+  --font-mono: var(--font-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+/* ---------- styles ---------- */
+:root, [data-style="clean"] {
+  --bg: #fbfbfc; --surface: #ffffff; --surface-2: #f3f4f6; --line: #e5e7eb;
+  --fg: #0b0d12; --muted: #6b7280; --radius: 12px; --glow: none;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-head: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --grid: rgba(0,0,0,.05);
+}
+[data-style="neon"] {
+  --bg: #07070d; --surface: #0f0f1a; --surface-2: #161626; --line: #26263d;
+  --fg: #e7e9ff; --muted: #8b8fb3; --radius: 6px;
+  --glow: 0 0 0 1px color-mix(in oklab, var(--accent) 50%, transparent), 0 0 24px -4px color-mix(in oklab, var(--accent) 60%, transparent);
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-head: "JetBrains Mono", ui-monospace, monospace;
+  --grid: rgba(120,120,255,.07);
+}
+[data-style="paper"] {
+  --bg: #f6f0e4; --surface: #fffaf0; --surface-2: #efe6d3; --line: #dccfb4;
+  --fg: #2b2418; --muted: #7a6c55; --radius: 4px; --glow: 3px 3px 0 var(--line);
+  --font-body: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-head: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --grid: rgba(90,70,30,.08);
+}
+
+/* ---------- accents ---------- */
+[data-accent="salbei"]   { --accent: #16a34a; --accent-fg: #fff; }
+[data-accent="ozean"]    { --accent: #2563eb; --accent-fg: #fff; }
+[data-accent="lavendel"] { --accent: #7c3aed; --accent-fg: #fff; }
+[data-accent="sand"]     { --accent: #f59e0b; --accent-fg: #1a1205; }
+[data-accent="rose"]     { --accent: #e11d48; --accent-fg: #fff; }
+[data-accent="dunkel"]   { --accent: #18181b; --accent-fg: #fff; }
+[data-style="neon"][data-accent="dunkel"] { --accent: #e4e4e7; --accent-fg: #000; }
+[data-style="neon"][data-accent="ozean"] { --accent: #22d3ee; --accent-fg: #000; }
+[data-style="neon"][data-accent="lavendel"] { --accent: #c084fc; --accent-fg: #000; }
+[data-style="neon"][data-accent="rose"] { --accent: #f472b6; --accent-fg: #000; }
+[data-style="neon"][data-accent="salbei"] { --accent: #4ade80; --accent-fg: #000; }
+
+/* Map tweakcn's shadcn tokens to the app's existing semantic tokens. Legacy styles remain available. */
+:root[data-theme]:not([data-theme="legacy"]) {
+  --bg: var(--t-background);
+  --surface: var(--t-card);
+  --surface-2: var(--t-muted);
+  --line: color-mix(in oklab, var(--t-border) 88%, var(--t-primary));
+  --fg: var(--t-app-foreground);
+  --muted: var(--t-app-muted-foreground);
+  --accent: var(--t-primary);
+  --accent-fg: var(--t-app-primary-foreground);
+  --accent-text: var(--t-app-accent-text);
+  --radius: var(--t-radius, 0.5rem);
+  --glow: var(--t-shadow-sm, none);
+  --font-body: var(--t-font-sans, Inter, sans-serif);
+  --font-head: var(--t-font-sans, Inter, sans-serif);
+  --font-code: var(--t-font-mono, ui-monospace, monospace);
+  --grid: color-mix(in oklab, var(--fg) 9%, transparent);
+  --node-footer-bg: color-mix(in oklab, var(--bg) 70%, transparent);
+  letter-spacing: var(--t-letter-spacing, 0em);
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+  --status-ok: #166534; --status-warn: #92400e; --status-bad: #b91c1c;
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --status-ok: #4ade80; --status-warn: #fbbf24; --status-bad: #f87171;
+}
+/* The primary fill stays true to the preset; standalone accent text gets its own readable shade. */
+.text-accent { color: var(--accent-text, var(--accent)); }
+.chip.text-accent { color: var(--accent-text, var(--accent)); }
+::selection { background: var(--accent); color: var(--accent-fg); }
+:focus-visible { outline: 2px solid var(--t-ring, var(--accent)); outline-offset: 3px; }
+input, textarea, select { accent-color: var(--accent); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
+
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-head); letter-spacing: -0.01em; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--glow); }
+.btn { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem .9rem; border-radius: calc(var(--radius) - 2px); font-weight: 600; font-size: .875rem; transition: transform .1s, opacity .15s; }
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--accent); color: var(--accent-fg); }
+.btn-ghost { border: 1px solid var(--line); background: var(--surface); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.chip { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.grid-bg { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+.lvl-easy { color: var(--status-ok, #10b981) } .lvl-medium { color: var(--status-warn, #f59e0b) } .lvl-hard { color: var(--status-bad, #ef4444) }
+.prose-g p { line-height: 1.75; margin: .75rem 0; }
+.react-flow__attribution { display: none; }
+.react-flow__controls button { background: var(--surface); color: var(--fg); border-color: var(--line); }
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(in oklab, var(--bg) 65%, transparent);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-2);
+  --xy-controls-button-color: var(--fg);
+  --xy-controls-button-border-color: var(--line);
+  --xy-edge-label-background-color: var(--surface);
+}
+.react-flow__edge-path { stroke: var(--muted); }
+@keyframes dash { to { stroke-dashoffset: -20; } }
+.sda-edge-path { stroke-dasharray: 6 5; animation: dash .7s linear infinite; }
+/* Learn concept diagrams: dashed flow, same direction rule as the canvas (A→B means data flows A→B). */
+.sda-diagram-edge { stroke-dasharray: 5 5; animation: dash 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sda-edge-path, .sda-diagram-edge { animation: none; } }
+.react-flow__handle-top.sda-handle, .react-flow__handle-bottom.sda-handle { opacity: 0; transition: opacity .15s; }
+.react-flow__node:hover .sda-handle, .react-flow.connecting .sda-handle, .react-flow__node.selected .sda-handle { opacity: 1; }

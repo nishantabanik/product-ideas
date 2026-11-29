@@ -1,0 +1,67 @@
+# System Design Academy
+
+Learn system design from first principles, then prove it on a canvas backed by a capacity, latency and cost simulator.
+
+## Run locally
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test         # unit tests
+npx vitest run --config tests/e2e/vitest.e2e.config.ts  # end-to-end contract tests
+npm run build    # static build in dist/
+```
+
+## Deploy
+
+| Target | Command | Config |
+|---|---|---|
+| Vercel | `npm run deploy:vercel` | `vercel.json` (SPA rewrite) |
+| Cloudflare Workers (static assets) | `npm run deploy:cf-workers` | `wrangler.jsonc` |
+| Cloudflare Pages | `npm run deploy:cf-pages` | `public/_redirects` |
+
+The frontend is a static SPA, but API-backed features also require serverless API functions. The current API store is process-local memory, so accounts, classroom data, and cloud sync are not durable across serverless cold starts; configure a persistent database before relying on them in production. No deployment is performed by the checks below.
+
+## Local cloud lab safety and readiness
+
+Local cloud labs use Floci emulators, not real AWS, Azure, or Google Cloud resources. Never enter real provider credentials. Start one provider stack at a time, use the same folder for startup and cleanup, delete lab resources before stopping the stack, then run the displayed stop command. The three pilot labs have interactive sandboxes; the expanded catalog includes Draft exercises whose GUI and/or Terraform workflows still need end-to-end verification. Draft means available to inspect and test, not verified or production-ready. See [Local Cloud Labs](.10x/status.md) for the current verification boundary.
+
+## Features
+
+- 6 tracks (Software, ML/AI, LLM/GenAI, Agentic AI, Cloud & Platform, Security) with guides and labs
+- Every guide opens with a concept diagram and each chapter that introduces a new concept gets its own, drawn from the same palette components and official icons as the Sandbox (AWS/Azure/GCP services, Kubernetes, Kafka, Prometheus, Grafana, Postgres…). Diagrams scale to fit the column, animate flow direction and avoid repeating an unchanged figure.
+- 153 problems, all simulated, with Build, Fix and Interview (45-min timer) modes, reference solutions and walkthroughs
+- Drag-and-drop canvas with 361 components: 92 generic blocks plus 269 branded AWS/Azure/GCP services and platform, observability, CI/CD, data and security tools. The palette leads with **Generic icons** (client, compute, networking, database, messaging, reliability), then **Cloud** and **Platform & DevOps**. Official packaged/product artwork retains its original colours; see [icon sources and coverage](BRAND_ICONS.md). Each node has an info popover and a Details panel with per-type settings (LB layer/algorithm/health checks/sticky sessions/read-after-write/region, cache TTL/jitter/single-flight, queue DLQ/retries, vector-DB ACL filter…). Some requirements are scored on these settings.
+- Right-click a component to rename, open Details, duplicate or delete it. Double-click opens Details.
+- Directed connections: drag from any side of A to B and arrows/packets flow A → B. Right-click a connection to reverse or delete it. Floating edges stay attached as nodes move.
+- Canvas: undo/redo (⌘Z / ⇧⌘Z), one-click auto-layout ("Tidy"), and import from JSON or a pasted Mermaid flowchart (labels like "Redis", "Kafka", "S3", "API ×4" map to components and replicas)
+- Results tab: "Compare with solution" shows which component types you are missing, have too few or too many of, or added beyond the reference
+- Interactive guide widgets with live sliders: cache hit ratio vs latency, Little's Law, fleet sizing (N+k), availability math, LLM token budget
+- Installable offline app (PWA) in production builds
+- Export as PNG, JPEG, PDF, animated GIF (the flow keeps moving), Markdown with a Mermaid diagram, and JSON
+- Sandbox with an AI Architect chat: describe a product and it draws the architecture from the lab components, then iterates on change requests
+- Back-of-envelope estimator, per-problem notes, Favorites / lists, ⌘K search, daily challenge, free sandbox
+- Gamification: XP and levels, streaks with freezes, daily goal, 10-tier leagues, badges, activity heatmap, spaced-repetition review
+- Eight [tweakcn](https://tweakcn.com/) themes, each in light and dark mode: Starry Night, Bubblegum, Tangerine, Twitter, Northern Lights, Midnight Bloom, Mocha Mousse and Cosmic Night. Use the top-right sun/moon toggle and theme picker; preferences persist locally. Backgrounds, text, borders, canvas chrome and local fonts adapt. Text colours are contrast-adjusted; official product logos retain their original colours. Original Clean/Neon/Paper styles and six accents remain under "Original styles & accents".
+- AI coach: OpenAI, Anthropic, Gemini, OpenRouter (API key or real PKCE sign-in), custom OpenAI-compatible endpoints
+
+## Where things live
+
+- `src/content/` — typed content (`types.ts`, `components.ts`, `problems.ts`, `guides-*.ts`). Add problems/guides here; no code changes needed.
+- `src/content/diagrams.ts` — Learn concept diagrams. Each entry is a list of palette component ids plus directed edges; `GUIDE_DIAGRAM` picks one per guide and `CHAPTER_RULES` overrides specific chapters (scoped per guide, so "token" means a session token in one guide and an LLM token in another). `src/content/diagrams.test.ts` checks every guide and chapter resolves, and that every node type and edge target is real.
+- `src/components/ConceptDiagram.tsx` — read-only renderer for those diagrams; `NodeGlyph.tsx` holds the shared node tile so the canvas, palette and Learn figures cannot drift apart.
+- `src/sim/engine.ts` — deterministic traffic model. Numbers are teaching approximations, not vendor quotes.
+- `src/store.ts` — all progress in `localStorage` (`sda-v1`), exportable from Settings.
+- `src/themes/` — locally snapshotted tweakcn palettes and fonts. `npm run sync:themes` refreshes the eight public registry presets and regenerates readable text tokens (normal text ≥4.5:1 against the app's main surfaces). `src/themes/themes.test.ts` checks all 16 combinations. Theme source URLs are recorded in `presets.json`.
+
+## Known limits (v1)
+
+- Browser learning progress is stored locally in `localStorage` (`sda-v1`).
+- API-backed accounts, classroom data, and sync use an in-memory store today; they are not production-durable until a persistent database is configured.
+- Subscription sign-in (unofficial, opt-in, warnings shown in Settings):
+  - **GitHub Copilot**: GitHub device-code login. Calls go through the app's `/api` proxy (`server/proxy.ts`, served by the Vite dev server, `server/worker.ts` on Cloudflare Workers, `functions/api/[[path]].ts` on Cloudflare Pages, and `api/[...path].ts` on Vercel).
+  - **ChatGPT (Plus/Pro)**: Codex CLI sign-in. **Local only**, because OpenAI redirects this login to `localhost:1455` (the dev server listens there). Stop Codex CLI first if it holds that port.
+  - **Claude**: API key only. Anthropic's terms forbid using Claude.ai subscription logins in third-party apps.
+  - API-key settings for every provider are unchanged.
+- Problems include machine-checked requirements, reference solutions, and (where playable) broken designs for Fix mode. Simulator numbers are teaching approximations, not vendor quotes.
+- Guide content is original writing; codeparadox.io guides are behind a login and were not copied.
