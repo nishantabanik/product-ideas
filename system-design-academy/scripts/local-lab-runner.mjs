@@ -469,6 +469,7 @@ async function route(req, res) {
   }
   const match = url.pathname.match(/^\/sessions\/([0-9a-f-]+)(?:\/(command|file|verify))?$/)
   if (!match) { json(res, 404, { error: 'Unknown local lab runner route.' }, corsHeaders(origin)); return }
+  if (!sessions.has(match[1])) await restoreSessions()
   const session = sessionFor(match[1], (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''))
   if (!session) { json(res, 401, { error: 'The lab session is missing or has expired.' }, corsHeaders(origin)); return }
   if (req.method === 'DELETE' && !match[2]) {
