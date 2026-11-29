@@ -1,0 +1,68 @@
+services:
+  aws-toolbox:
+    profiles: [aws-tools]
+    entrypoint: ["/bin/sh", "-c"]
+    build:
+      context: ./toolboxes/aws
+      dockerfile: Dockerfile
+    command: ["sleep infinity"]
+    working_dir: /workspace
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_ENDPOINT_URL: http://aws:4566
+      TF_IN_AUTOMATION: "true"
+    volumes:
+      - ${SDA_LAB_WORKSPACE}:/workspace
+
+  azure-toolbox:
+    profiles: [azure-tools]
+    build:
+      context: ./toolboxes/azure
+      dockerfile: Dockerfile
+    entrypoint: ["/usr/local/bin/academy-azure-init"]
+    working_dir: /workspace
+    environment:
+      FLOCI_AZ_ENDPOINT: http://azure:4577
+      AZURE_SUBSCRIPTION_ID: 00000000-0000-0000-0000-000000000001
+      AZURE_TENANT_ID: 00000000-0000-0000-0000-000000000002
+      AZURE_CLIENT_ID: 11111111-1111-1111-1111-111111111111
+      AZURE_CLIENT_SECRET: floci-az-dev-secret
+      AZURE_CONFIG_DIR: /workspace/.azure
+      AZURE_CORE_ONLY_SHOW_ERRORS: "true"
+      # The emulator cert is issued for its service name, not Azure Storage hostnames.
+      AZURE_CLI_DISABLE_CONNECTION_VERIFICATION: "1"
+      REQUESTS_CA_BUNDLE: /workspace/floci-ca-bundle.pem
+      SSL_CERT_FILE: /workspace/floci-ca-bundle.pem
+      TF_IN_AUTOMATION: "true"
+    extra_hosts:
+      - "sdabloblab.blob.core.windows.net:127.0.0.1"
+      - "sdabloblab.queue.core.windows.net:127.0.0.1"
+      - "sdabloblab.table.core.windows.net:127.0.0.1"
+      - "sdabloblab.dfs.core.windows.net:127.0.0.1"
+    volumes:
+      - ${SDA_LAB_WORKSPACE}:/workspace
+
+  gcp-toolbox:
+    profiles: [gcp-tools]
+    entrypoint: ["/bin/sh", "-c"]
+    build:
+      context: ./toolboxes/gcp
+      dockerfile: Dockerfile
+    command: ["gcloud config set auth/disable_credentials true >/dev/null && gcloud config set project floci-local >/dev/null && sleep infinity"]
+    working_dir: /workspace
+    environment:
+      CLOUDSDK_CONFIG: /workspace/.config/gcloud
+      CLOUDSDK_CORE_PROJECT: floci-local
+      GOOGLE_CLOUD_PROJECT: floci-local
+      GOOGLE_OAUTH_ACCESS_TOKEN: floci-local-test
+      PUBSUB_EMULATOR_HOST: gcp:4588
+      CLOUDSDK_API_ENDPOINT_OVERRIDES_PUBSUB: http://gcp:4588/
+      STORAGE_EMULATOR_HOST: http://gcp:4588
+      SECRET_MANAGER_EMULATOR_HOST: gcp:4588
+      TF_IN_AUTOMATION: "true"
+    volumes:
+      - ${SDA_LAB_WORKSPACE}:/workspace

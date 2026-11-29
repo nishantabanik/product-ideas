@@ -1,0 +1,4 @@
+FROM hashicorp/terraform:1.10.5
+RUN apk add --no-cache curl jq socat
+COPY azure-entrypoint.sh /usr/local/bin/azure-entrypoint
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/azure-entrypoint"]

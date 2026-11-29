@@ -1,0 +1,476 @@
+#!/usr/bin/env node
+import { createServer } from 'node:http'
+import { spawn } from 'node:child_process'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { chmod, lstat, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { homedir, tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawn as spawnPty } from 'node-pty'
+import { WebSocket, WebSocketServer } from 'ws'
+
+const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const LAB_DIR = path.join(APP_DIR, 'public/labs/local-cloud')
+const PORT = Number(process.env.SDA_LAB_RUNNER_PORT || 47821)
+const MAX_BODY = 1_100_000
+const MAX_OUTPUT = 80_000
+const COMMAND_TIMEOUT = 10 * 60_000
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.SDA_LAB_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean),
+])
+
+const labs = {
+  'aws-s3-local': {
+    provider: 'aws', service: 'aws-toolbox', profile: 'aws-tools', port: 4566,
+    title: 'AWS S3 object storage',
+    challenge: 'Create the local-s3-lab bucket, upload hello.txt with the requested lab text, read it back, and remove your resources when finished.',
+    files: ['main.tf', 'providers.tf'],
+    starterFile: `resource "aws_s3_bucket" "lab" {
+  bucket = "local-s3-lab"
+}
+`,
+    providerFile: `terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "5.100.0" }
+  }
+}
+
+provider "aws" {
+  region                      = "us-east-1"
+  access_key                  = "test"
+  secret_key                  = "test"
+  s3_use_path_style           = true
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_region_validation      = true
+  skip_requesting_account_id  = true
+  endpoints { s3 = "http://aws:4566" }
+}
+`,
+  },
+  'azure-blob-local': {
+    provider: 'azure', service: 'azure-toolbox', profile: 'azure-tools', port: 4577,
+    title: 'Azure Blob Storage',
+    challenge: 'Create resource group sda-blob-rg and storage account sdabloblab. Create container sda-blob, upload hello.txt with the requested lab text, then read it back.',
+    files: ['main.tf', 'providers.tf'],
+    starterFile: `resource "azurerm_resource_group" "lab" {
+  name     = "sda-blob-rg"
+  location = local.location
+}
+
+resource "azurerm_storage_account" "lab" {
+  name                     = "sdabloblab"
+  resource_group_name      = azurerm_resource_group.lab.name
+  location                 = azurerm_resource_group.lab.location
+  account_tier             = "Standard"
+  account_replication_type = "LRS"
+}
+
+resource "azurerm_storage_container" "lab" {
+  name                  = "sda-blob"
+  storage_account_name  = azurerm_storage_account.lab.name
+  container_access_type = "private"
+}
+
+resource "azurerm_storage_blob" "hello" {
+  name                   = "hello.txt"
+  storage_account_name   = azurerm_storage_account.lab.name
+  storage_container_name = azurerm_storage_container.lab.name
+  type                   = "Block"
+  source_content         = "Hello from Floci Blob Storage."
+  content_type           = "text/plain"
+}
+`,
+    providerFile: `terraform {
+  required_version = "~> 1.10.0"
+  required_providers {
+    azurerm = { source = "hashicorp/azurerm", version = "= 3.117.1" }
+  }
+}
+
+provider "azurerm" {
+  environment                = "stack"
+  metadata_host              = "azure:4577"
+  subscription_id            = "00000000-0000-0000-0000-000000000001"
+  tenant_id                  = "00000000-0000-0000-0000-000000000002"
+  client_id                  = "11111111-1111-1111-1111-111111111111"
+  client_secret              = "floci-az-dev-secret"
+  skip_provider_registration = true
+  use_cli                    = false
+  use_msi                    = false
+  use_oidc                    = false
+  features {}
+}
+
+locals { location = "eastus" }
+`,
+  },
+  'gcp-pubsub-local': {
+    provider: 'gcp', service: 'gcp-toolbox', profile: 'gcp-tools', port: 4588,
+    title: 'Google Cloud Pub/Sub',
+    challenge: 'Create topic local-topic and subscription local-subscription. Publish a hello message, pull and acknowledge it, and remove your resources when finished.',
+    files: ['main.tf', 'providers.tf'],
+    starterFile: `resource "google_pubsub_topic" "lab" {
+  name = "local-topic"
+}
+
+resource "google_pubsub_subscription" "lab" {
+  name  = "local-subscription"
+  topic = google_pubsub_topic.lab.id
+}
+`,
+    providerFile: `terraform {
+  required_providers {
+    google = { source = "hashicorp/google", version = "7.36.0" }
+  }
+}
+
+provider "google" {
+  project                          = "floci-local"
+  region                           = "us-central1"
+  access_token                     = "floci-local-test"
+  user_project_override            = false
+  pubsub_custom_endpoint           = "http://gcp:4588/v1/"
+  resource_manager_custom_endpoint = "http://gcp:4588/v1/"
+  service_usage_custom_endpoint    = "http://gcp:4588/v1/"
+  cloud_billing_custom_endpoint    = "http://gcp:4588/v1/"
+}
+`,
+  },
+}
+
+const sessions = new Map()
+let compose
+let dockerConfigDir
+
+const json = (res, status, value, extraHeaders = {}) => {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders })
+  res.end(JSON.stringify(value))
+}
+
+function corsHeaders(origin) {
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-private-network': 'true',
+    vary: 'Origin',
+  }
+}
+
+function isLocalAcademyRequest(req) {
+  const origin = req.headers.origin
+  const host = req.headers.host
+  return ALLOWED_ORIGINS.has(origin) && ['localhost', `localhost:${PORT}`, '127.0.0.1', `127.0.0.1:${PORT}`].includes(host)
+}
+
+function allowed(req, res) {
+  const origin = req.headers.origin
+  if (!isLocalAcademyRequest(req)) {
+    json(res, 403, { error: 'This local runner only accepts requests from an allowed Academy page.' })
+    return false
+  }
+  res.setHeader('access-control-allow-origin', origin)
+  res.setHeader('access-control-allow-private-network', 'true')
+  res.setHeader('vary', 'Origin')
+  return true
+}
+
+async function body(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY) throw new Error('Request body is too large.')
+    chunks.push(chunk)
+  }
+  const value = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object.')
+  return value
+}
+
+function run(bin, args, options = {}) {
+  return new Promise(resolve => {
+    const child = spawn(bin, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let output = ''
+    let truncated = false
+    const append = chunk => {
+      if (output.length >= MAX_OUTPUT) { truncated = true; return }
+      output += chunk.toString('utf8').slice(0, MAX_OUTPUT - output.length)
+    }
+    child.stdout.on('data', append)
+    child.stderr.on('data', append)
+    const timeout = setTimeout(() => child.kill('SIGTERM'), options.timeout ?? COMMAND_TIMEOUT)
+    child.on('error', err => { clearTimeout(timeout); resolve({ code: 127, output: `${output}${err.message}`, timedOut: false, truncated }) })
+    child.on('close', code => {
+      clearTimeout(timeout)
+      resolve({ code: code ?? 1, output: `${output}${truncated ? '\n[output truncated]' : ''}`, timedOut: code === null, truncated })
+    })
+  })
+}
+
+async function selectCompose() {
+  if (compose) return compose
+  const candidates = [
+    { bin: 'docker', prefix: ['compose'] },
+    { bin: 'podman', prefix: ['compose'] },
+    { bin: 'uvx', prefix: ['--from', 'podman-compose==1.6.0', 'podman-compose'] },
+  ]
+  for (const candidate of candidates) {
+    const result = await run(candidate.bin, [...candidate.prefix, 'version'], { timeout: 15_000 })
+    if (result.code === 0) { compose = candidate; return compose }
+  }
+  throw new Error('Install Docker Desktop or Podman Desktop. For Podman, install uv so the Academy can run podman-compose for you.')
+}
+
+async function authEnv() {
+  if (!dockerConfigDir) {
+    dockerConfigDir = await mkdir(path.join(tmpdir(), `sda-lab-runner-${process.pid}`), { recursive: true }).then(() => path.join(tmpdir(), `sda-lab-runner-${process.pid}`, 'docker-config'))
+    await mkdir(dockerConfigDir, { recursive: true })
+    await writeFile(path.join(dockerConfigDir, 'config.json'), '{"auths":{}}\n', { mode: 0o600 })
+  }
+  return { ...process.env, DOCKER_CONFIG: dockerConfigDir }
+}
+
+function composeArgs(session, args) {
+  const lab = labs[session.labId]
+  return [
+    ...compose.prefix,
+    '-f', path.join(LAB_DIR, 'compose.yaml'),
+    '-f', path.join(LAB_DIR, 'toolboxes.compose.yaml'),
+    '-p', session.project,
+    '--profile', lab.provider,
+    '--profile', lab.profile,
+    ...args,
+  ]
+}
+
+async function runCompose(session, args, timeout = COMMAND_TIMEOUT) {
+  return run(compose.bin, composeArgs(session, args), {
+    cwd: LAB_DIR,
+    env: { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace },
+    timeout,
+  })
+}
+
+function sessionFor(sessionId, token = '') {
+  const session = sessions.get(sessionId)
+  if (!session || !/^[a-f0-9]{64}$/.test(token) || !timingSafeEqual(Buffer.from(token), Buffer.from(session.token))) return null
+  return session
+}
+
+async function waitForConsole(provider) {
+  const url = `http://127.0.0.1:4500/api/clouds/${provider}/status`
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) })
+      if (response.ok && (await response.json()).runtime === 'reachable') return true
+    } catch {
+      // The console and emulator may still be starting.
+    }
+    await new Promise(resolve => setTimeout(resolve, 1_000))
+  }
+  return false
+}
+
+async function startSession(labId) {
+  const lab = labs[labId]
+  if (!lab) throw new Error('Interactive mode is available for the three pilot labs only.')
+  const active = sessions.values().next().value
+  if (active) {
+    if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
+    throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Resume it and stop it before starting another provider.`), { activeLabId: active.labId })
+  }
+  await selectCompose()
+  const id = randomUUID()
+  const workspace = path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', id)
+  await mkdir(workspace, { recursive: true })
+  await writeFile(path.join(workspace, 'providers.tf'), lab.providerFile)
+  await writeFile(path.join(workspace, 'main.tf'), lab.starterFile)
+  const session = { id, labId, project: `sda-${lab.provider}-${id.slice(0, 8)}`, workspace, token: randomBytes(32).toString('hex') }
+  sessions.set(id, session)
+  // Start the Floci UI beside the emulator so the in-lab console link is live.
+  const started = await runCompose(session, ['--profile', 'console', 'up', '--build', '-d', lab.provider, lab.service, 'console'], 20 * 60_000)
+  if (started.code !== 0 || !(await waitForConsole(lab.provider))) {
+    await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
+    sessions.delete(id)
+    throw new Error(started.code !== 0
+      ? started.output || 'The local provider containers failed to start.'
+      : 'Floci GUI could not reach this emulator within 30 seconds. Check local port 4500 and retry.')
+  }
+  return { session, lab, log: started.output }
+}
+
+async function stopSession(session) {
+  const stopped = await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 90_000)
+  if (stopped.code === 0) {
+    session.terminal?.close()
+    sessions.delete(session.id)
+  }
+  return stopped
+}
+
+async function execInLab(session, command, timeout = COMMAND_TIMEOUT) {
+  if (typeof command !== 'string' || !command.trim() || command.length > 20_000) throw new Error('Enter a command under 20,000 characters.')
+  const lab = labs[session.labId]
+  return runCompose(session, ['exec', '-T', lab.service, '/bin/sh', '-c', command], timeout)
+}
+
+async function safeWrite(session, relative, content) {
+  if (typeof relative !== 'string' || typeof content !== 'string' || content.length > 1_000_000) throw new Error('Provide a file path and file contents under 1 MB.')
+  const normalized = path.posix.normalize(relative)
+  if (normalized.startsWith('../') || normalized === '..' || path.posix.isAbsolute(normalized) || !/^[A-Za-z0-9._/-]+$/.test(normalized)) {
+    throw new Error('Use a relative file path inside the lab workspace.')
+  }
+  const destination = path.resolve(session.workspace, normalized)
+  if (!destination.startsWith(`${session.workspace}${path.sep}`)) throw new Error('File path escapes the lab workspace.')
+  const parts = normalized.split('/')
+  let current = session.workspace
+  for (const part of parts.slice(0, -1)) {
+    current = path.join(current, part)
+    await mkdir(current, { recursive: true })
+    const info = await stat(current)
+    if (!info.isDirectory()) throw new Error('File path contains a non-directory component.')
+    const resolved = await realpath(current)
+    if (!resolved.startsWith(`${session.workspace}${path.sep}`)) throw new Error('File path escapes the lab workspace.')
+  }
+  try {
+    if ((await lstat(destination)).isSymbolicLink()) throw new Error('Symbolic links are not allowed in the lab workspace.')
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
+  }
+  await writeFile(destination, content, { mode: 0o600 })
+  return { path: normalized, bytes: Buffer.byteLength(content) }
+}
+
+async function verifyLab(session) {
+  if (session.labId === 'aws-s3-local') {
+    const r = await execInLab(session, 'aws s3 cp s3://local-s3-lab/hello.txt -', 60_000)
+    return { passed: r.code === 0 && r.output.includes('Hello from the local S3 lab.'), output: r.output }
+  }
+  if (session.labId === 'azure-blob-local') {
+    const r = await execInLab(session, 'az storage blob download --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/.academy-check.txt --auth-mode login --only-show-errors && cat /workspace/.academy-check.txt', 90_000)
+    return { passed: r.code === 0 && r.output.includes('Hello from Floci Blob Storage.'), output: r.output }
+  }
+  const r = await execInLab(session, `gcloud pubsub subscriptions pull local-subscription --auto-ack --format=json`, 60_000)
+  const passed = r.code === 0 && r.output.includes('aGVsbG8=')
+  return { passed, output: r.output }
+}
+
+async function route(req, res) {
+  if (!allowed(req, res)) return
+  const origin = req.headers.origin
+  if (req.method === 'OPTIONS') { res.writeHead(204, corsHeaders(origin)); res.end(); return }
+  const url = new URL(req.url ?? '/', `http://localhost:${PORT}`)
+  if (url.pathname === '/health' && req.method === 'GET') { json(res, 200, { ok: true, sessions: sessions.size }, corsHeaders(origin)); return }
+  if (url.pathname === '/sessions' && req.method === 'POST') {
+    try {
+      const { labId } = await body(req)
+      const { session, lab, log } = await startSession(labId)
+      json(res, 201, { id: session.id, token: session.token, labId, title: lab.title, challenge: lab.challenge, port: lab.port, files: lab.files, starter: lab.starterFile, startupLog: log }, corsHeaders(origin))
+    } catch (err) { json(res, sessions.size ? 409 : 500, { error: err.message, ...(err.activeLabId ? { activeLabId: err.activeLabId } : {}) }, corsHeaders(origin)) }
+    return
+  }
+  const match = url.pathname.match(/^\/sessions\/([0-9a-f-]+)(?:\/(command|file|verify))?$/)
+  if (!match) { json(res, 404, { error: 'Unknown local lab runner route.' }, corsHeaders(origin)); return }
+  const session = sessionFor(match[1], (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''))
+  if (!session) { json(res, 401, { error: 'The lab session is missing or has expired.' }, corsHeaders(origin)); return }
+  if (req.method === 'DELETE' && !match[2]) {
+    const result = await stopSession(session)
+    json(res, result.code === 0 ? 200 : 502, { ok: result.code === 0, output: result.output, workspacePreserved: true }, corsHeaders(origin))
+    return
+  }
+  try {
+    if (req.method === 'POST' && match[2] === 'command') {
+      const { command } = await body(req)
+      const result = await execInLab(session, command)
+      json(res, 200, result, corsHeaders(origin))
+      return
+    }
+    if (req.method === 'POST' && match[2] === 'file') {
+      const { path: filePath, content } = await body(req)
+      json(res, 200, await safeWrite(session, filePath, content), corsHeaders(origin))
+      return
+    }
+    if (req.method === 'POST' && match[2] === 'verify') {
+      json(res, 200, await verifyLab(session), corsHeaders(origin))
+      return
+    }
+  } catch (err) { json(res, 400, { error: err.message }, corsHeaders(origin)); return }
+  json(res, 404, { error: 'Unknown local lab runner action.' }, corsHeaders(origin))
+}
+
+const server = createServer((req, res) => {
+  void route(req, res).catch(err => json(res, 500, { error: err.message || 'Local lab runner error.' }))
+})
+const terminals = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 })
+server.on('upgrade', (req, socket, head) => {
+  const match = req.url?.match(/^\/sessions\/([0-9a-f-]+)\/terminal$/)
+  const [protocol, token] = (req.headers['sec-websocket-protocol'] ?? '').split(',').map(value => value.trim())
+  const session = match && protocol === 'sda-terminal' && isLocalAcademyRequest(req) && sessionFor(match[1], token)
+  if (!session || session.terminal) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    return
+  }
+  terminals.handleUpgrade(req, socket, head, ws => {
+    session.terminal = ws
+    void attachTerminal(session, ws).catch(error => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(`\r\n${error.message}\r\n`)
+      ws.close()
+    })
+  })
+})
+
+async function attachTerminal(session, ws) {
+  ws.on('error', () => ws.terminate())
+  ws.once('close', () => { delete session.terminal })
+  const env = { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace, UV_NO_PROGRESS: '1' }
+  if (process.platform === 'darwin') {
+    // The node-pty 1.1.0 npm prebuild can ship its macOS helper without execute permission.
+    const dir = path.dirname(createRequire(import.meta.url).resolve('node-pty/package.json'))
+    const helper = path.join(dir, 'prebuilds', `darwin-${process.arch}`, 'spawn-helper')
+    const info = await lstat(helper).catch(error => {
+      if (error.code !== 'ENOENT') throw error
+      return null
+    })
+    if (info?.isFile() && !(info.mode & 0o100)) await chmod(helper, info.mode | 0o100)
+  }
+  if (ws.readyState !== WebSocket.OPEN) return
+  const { service } = labs[session.labId]
+  const args = composeArgs(session, ['exec', service, 'env', 'TERM=xterm-256color', 'PS1=\\[\\e]133;A\\a\\]$ ', 'bash', '--noprofile', '--norc', '-i'])
+  const terminal = spawnPty(compose.bin, args, { name: 'xterm-256color', cols: 80, rows: 24, cwd: LAB_DIR, env })
+  terminal.onData(data => {
+    if (ws.readyState !== WebSocket.OPEN) return
+    if (ws.bufferedAmount > 1024 * 1024) ws.terminate()
+    else ws.send(data)
+  })
+  terminal.onExit(() => ws.close())
+  ws.once('close', () => terminal.kill())
+  ws.on('message', raw => {
+    try {
+      const { input, cols, rows } = JSON.parse(raw.toString()) ?? {}
+      if (typeof input === 'string') terminal.write(input)
+      else if (Number.isInteger(cols) && cols >= 2 && cols <= 500 && Number.isInteger(rows) && rows >= 2 && rows <= 300) terminal.resize(cols, rows)
+    } catch {
+      ws.close(1003)
+    }
+  })
+}
+
+server.on('error', err => { console.error(err); process.exitCode = 1 })
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`SysDesignAcademy local lab runner listening at http://127.0.0.1:${PORT}`)
+  console.log(`Allowed Academy origins: ${[...ALLOWED_ORIGINS].join(', ')}`)
+  console.log('Only the three pilot labs are enabled. Lab commands run inside disposable provider toolboxes.')
+})
+
+async function shutdown() {
+  for (const session of sessions.values()) await stopSession(session)
+  server.close(() => process.exit(0))
+}
+process.on('SIGINT', () => { void shutdown() })
+process.on('SIGTERM', () => { void shutdown() })

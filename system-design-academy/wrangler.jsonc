@@ -1,0 +1,13 @@
+{
+  "name": "system-design-academy",
+  "compatibility_date": "2026-11-01",
+  "main": "./server/worker.ts",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "system-design-academy",
+      "database_id": "local-dev-d1"
+    }
+  ]
+}
