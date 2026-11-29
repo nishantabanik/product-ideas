@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { chmod, lstat, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
@@ -13,12 +13,15 @@ import { WebSocket, WebSocketServer } from 'ws'
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LAB_DIR = path.join(APP_DIR, 'public/labs/local-cloud')
 const PORT = Number(process.env.SDA_LAB_RUNNER_PORT || 47821)
+const SESSION_STATE_DIR = path.join(homedir(), '.cache', 'sysdesignacademy', 'runner')
+const SESSION_STATE_FILE = path.join(SESSION_STATE_DIR, `sessions-${PORT}.json`)
 const MAX_BODY = 1_100_000
 const MAX_OUTPUT = 80_000
 const COMMAND_TIMEOUT = 10 * 60_000
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'https://system-design-academy.pages.dev',
   ...(process.env.SDA_LAB_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean),
 ])
 
@@ -143,6 +146,29 @@ provider "google" {
 }
 
 const sessions = new Map()
+async function saveSessions() {
+  await mkdir(SESSION_STATE_DIR, { recursive: true, mode: 0o700 })
+  const temp = `${SESSION_STATE_FILE}.${process.pid}.tmp`
+  await writeFile(temp, JSON.stringify([...sessions.values()].map(({ id, labId, project, workspace, token }) => ({ id, labId, project, workspace, token }))), { mode: 0o600 })
+  await rename(temp, SESSION_STATE_FILE)
+}
+
+async function restoreSessions() {
+  let stored
+  try { stored = JSON.parse(await readFile(SESSION_STATE_FILE, 'utf8')) } catch (error) {
+    if (error.code !== 'ENOENT') console.error(`Could not restore saved lab sessions: ${error.message}`)
+    return
+  }
+  if (!Array.isArray(stored)) return
+  for (const item of stored) {
+    if (!item || !/^[a-f0-9-]{36}$/.test(item.id) || !labs[item.labId] ||
+      item.project !== `sda-${labs[item.labId].provider}-${item.id.slice(0, 8)}` ||
+      item.workspace !== path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', item.id) ||
+      !/^[a-f0-9]{64}$/.test(item.token)) continue
+    sessions.set(item.id, item)
+  }
+}
+await restoreSessions()
 let compose
 let dockerConfigDir
 
@@ -161,10 +187,22 @@ function corsHeaders(origin) {
   }
 }
 
+function isAllowedOrigin(origin) {
+  if (ALLOWED_ORIGINS.has(origin)) return true
+  try {
+    const parsed = new URL(origin)
+    return parsed.protocol === 'https:' &&
+      parsed.port === '' &&
+      /^[a-z0-9-]+\.system-design-academy\.pages\.dev$/.test(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
 function isLocalAcademyRequest(req) {
   const origin = req.headers.origin
   const host = req.headers.host
-  return ALLOWED_ORIGINS.has(origin) && ['localhost', `localhost:${PORT}`, '127.0.0.1', `127.0.0.1:${PORT}`].includes(host)
+  return isAllowedOrigin(origin) && ['localhost', `localhost:${PORT}`, '127.0.0.1', `127.0.0.1:${PORT}`].includes(host)
 }
 
 function allowed(req, res) {
@@ -212,6 +250,23 @@ function run(bin, args, options = {}) {
   })
 }
 
+async function hasCommand(bin) {
+  return (await run('/bin/sh', ['-c', `command -v ${bin}`], { timeout: 3_000 })).code === 0
+}
+
+/** Reports which container runtimes are installed and running on this computer. Only fixed commands run here. */
+async function detectRuntime() {
+  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
+  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
+  const engines = [
+    { id: 'docker', name: 'Docker-compatible engine (Docker Desktop, Rancher Desktop, OrbStack or Colima)', installed: dockerRunning || await hasCommand('docker'), running: dockerRunning },
+    { id: 'podman', name: 'Podman (Podman Desktop or the podman CLI)', installed: podmanRunning || await hasCommand('podman'), running: podmanRunning },
+    { id: 'kind', name: 'Kind', installed: await hasCommand('kind'), running: false, note: 'Kind runs Kubernetes inside Docker or Podman. Labs use the Docker or Podman engine above.' },
+    { id: 'k3s', name: 'k3s', installed: await hasCommand('k3s'), running: false, note: 'Labs cannot run on k3s alone yet. Use Docker Desktop, Rancher Desktop or Podman.' },
+  ]
+  return { ready: dockerRunning || podmanRunning, engines }
+}
+
 async function selectCompose() {
   if (compose) return compose
   const candidates = [
@@ -249,6 +304,7 @@ function composeArgs(session, args) {
 }
 
 async function runCompose(session, args, timeout = COMMAND_TIMEOUT) {
+  await selectCompose()
   return run(compose.bin, composeArgs(session, args), {
     cwd: LAB_DIR,
     env: { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace },
@@ -277,15 +333,37 @@ async function waitForConsole(provider) {
   return false
 }
 
+async function waitForToolbox(session, timeout = 90_000) {
+  const { service } = labs[session.labId]
+  const deadline = Date.now() + timeout
+  let lastOutput = ''
+  while (Date.now() < deadline) {
+    const result = await runCompose(session, ['exec', '-T', service, '/bin/sh', '-c', 'true'], 10_000)
+    if (result.code === 0) return true
+    lastOutput = result.output
+    await new Promise(resolve => setTimeout(resolve, 1_000))
+  }
+  throw new Error(`The ${labs[session.labId].title} command toolbox did not become ready. ${lastOutput.trim()}`)
+}
+
+async function toolboxReady(session) {
+  const { service } = labs[session.labId]
+  return (await runCompose(session, ['exec', '-T', service, '/bin/sh', '-c', 'true'], 10_000)).code === 0
+}
+
 async function startSession(labId) {
   const lab = labs[labId]
   if (!lab) throw new Error('Interactive mode is available for the three pilot labs only.')
+  await selectCompose()
   const active = sessions.values().next().value
   if (active) {
-    if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
-    throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Resume it and stop it before starting another provider.`), { activeLabId: active.labId })
+    if (await toolboxReady(active)) {
+      if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
+      throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Stop it before starting another provider.`), { activeLabId: active.labId })
+    }
+    const stopped = await stopSession(active)
+    if (stopped.code !== 0) throw new Error(`The previous ${labs[active.labId].title} session is not ready and could not be stopped. ${stopped.output.trim()}`)
   }
-  await selectCompose()
   const id = randomUUID()
   const workspace = path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', id)
   await mkdir(workspace, { recursive: true })
@@ -293,23 +371,35 @@ async function startSession(labId) {
   await writeFile(path.join(workspace, 'main.tf'), lab.starterFile)
   const session = { id, labId, project: `sda-${lab.provider}-${id.slice(0, 8)}`, workspace, token: randomBytes(32).toString('hex') }
   sessions.set(id, session)
+  await saveSessions()
   // Start the Floci UI beside the emulator so the in-lab console link is live.
   const started = await runCompose(session, ['--profile', 'console', 'up', '--build', '-d', lab.provider, lab.service, 'console'], 20 * 60_000)
   if (started.code !== 0 || !(await waitForConsole(lab.provider))) {
     await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
     sessions.delete(id)
+    await saveSessions()
     throw new Error(started.code !== 0
       ? started.output || 'The local provider containers failed to start.'
       : 'Floci GUI could not reach this emulator within 30 seconds. Check local port 4500 and retry.')
+  }
+  try {
+    await waitForToolbox(session)
+  } catch (error) {
+    const toolboxLogs = await runCompose(session, ['logs', '--no-color', lab.service], 15_000)
+    await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
+    sessions.delete(id)
+    await saveSessions()
+    throw new Error(`${error.message}${toolboxLogs.output.trim() ? `\nToolbox startup logs:\n${toolboxLogs.output.trim()}` : ''}`)
   }
   return { session, lab, log: started.output }
 }
 
 async function stopSession(session) {
+  session.terminal?.close()
   const stopped = await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 90_000)
   if (stopped.code === 0) {
-    session.terminal?.close()
     sessions.delete(session.id)
+    await saveSessions()
   }
   return stopped
 }
@@ -350,15 +440,38 @@ async function safeWrite(session, relative, content) {
 async function verifyLab(session) {
   if (session.labId === 'aws-s3-local') {
     const r = await execInLab(session, 'aws s3 cp s3://local-s3-lab/hello.txt -', 60_000)
-    return { passed: r.code === 0 && r.output.includes('Hello from the local S3 lab.'), output: r.output }
+    const passed = r.code === 0 && r.output.includes('Hello from the local S3 lab.')
+    return {
+      passed,
+      message: passed
+        ? 'Success: the S3 bucket and hello.txt object were created, and the expected contents were read back.'
+        : r.code !== 0
+          ? `Verification failed: could not read s3://local-s3-lab/hello.txt. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
+          : 'Verification failed: s3://local-s3-lab/hello.txt exists, but its contents do not match the expected lab text.',
+    }
   }
   if (session.labId === 'azure-blob-local') {
     const r = await execInLab(session, 'az storage blob download --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/.academy-check.txt --auth-mode login --only-show-errors && cat /workspace/.academy-check.txt', 90_000)
-    return { passed: r.code === 0 && r.output.includes('Hello from Floci Blob Storage.'), output: r.output }
+    const passed = r.code === 0 && r.output.includes('Hello from Floci Blob Storage.')
+    return {
+      passed,
+      message: passed
+        ? 'Success: the Azure storage account, sda-blob container, and hello.txt blob are available, and the expected contents were read back.'
+        : r.code !== 0
+          ? `Verification failed: could not download sdabloblab/sda-blob/hello.txt. ${r.output.trim() || `Azure CLI exited with code ${r.code}.`}`
+          : 'Verification failed: sdabloblab/sda-blob/hello.txt exists, but its contents do not match the expected lab text.',
+    }
   }
   const r = await execInLab(session, `gcloud pubsub subscriptions pull local-subscription --auto-ack --format=json`, 60_000)
   const passed = r.code === 0 && r.output.includes('aGVsbG8=')
-  return { passed, output: r.output }
+  return {
+    passed,
+    message: passed
+      ? 'Success: the Pub/Sub topic and subscription are working, and the hello message was received.'
+      : r.code !== 0
+        ? `Verification failed: could not pull a message from subscription local-subscription. ${r.output.trim() || `gcloud exited with code ${r.code}.`}`
+        : 'Verification failed: local-subscription returned no hello message. Create the topic and subscription, then publish hello.',
+  }
 }
 
 async function route(req, res) {
@@ -367,6 +480,7 @@ async function route(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(204, corsHeaders(origin)); res.end(); return }
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`)
   if (url.pathname === '/health' && req.method === 'GET') { json(res, 200, { ok: true, sessions: sessions.size }, corsHeaders(origin)); return }
+  if (url.pathname === '/runtime' && req.method === 'GET') { json(res, 200, await detectRuntime(), corsHeaders(origin)); return }
   if (url.pathname === '/sessions' && req.method === 'POST') {
     try {
       const { labId } = await body(req)
@@ -377,11 +491,22 @@ async function route(req, res) {
   }
   const match = url.pathname.match(/^\/sessions\/([0-9a-f-]+)(?:\/(command|file|verify))?$/)
   if (!match) { json(res, 404, { error: 'Unknown local lab runner route.' }, corsHeaders(origin)); return }
+  if (!sessions.has(match[1])) await restoreSessions()
   const session = sessionFor(match[1], (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''))
   if (!session) { json(res, 401, { error: 'The lab session is missing or has expired.' }, corsHeaders(origin)); return }
+  if (req.method === 'GET' && !match[2]) {
+    if (await toolboxReady(session)) { json(res, 200, { ok: true }, corsHeaders(origin)); return }
+    const stopped = await stopSession(session)
+    json(res, stopped.code === 0 ? 410 : 502, { ok: false, error: stopped.code === 0 ? 'Lab containers were stopped because the command toolbox is no longer running.' : stopped.output }, corsHeaders(origin))
+    return
+  }
   if (req.method === 'DELETE' && !match[2]) {
     const result = await stopSession(session)
-    json(res, result.code === 0 ? 200 : 502, { ok: result.code === 0, output: result.output, workspacePreserved: true }, corsHeaders(origin))
+    json(res, result.code === 0 ? 200 : 502, {
+      ok: result.code === 0,
+      ...(result.code === 0 ? {} : { error: 'The lab containers could not be stopped. Check the local helper output and try again.' }),
+      workspacePreserved: true,
+    }, corsHeaders(origin))
     return
   }
   try {
@@ -428,6 +553,7 @@ server.on('upgrade', (req, socket, head) => {
 async function attachTerminal(session, ws) {
   ws.on('error', () => ws.terminate())
   ws.once('close', () => { delete session.terminal })
+  await selectCompose()
   const env = { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace, UV_NO_PROGRESS: '1' }
   if (process.platform === 'darwin') {
     // The node-pty 1.1.0 npm prebuild can ship its macOS helper without execute permission.
