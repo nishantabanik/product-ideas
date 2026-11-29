@@ -95,7 +95,7 @@ export const azureBlobLab = azureLab({
   summary: 'Round-trip a block blob and compare the downloaded text against the original.',
   minutes: 30,
   gui: [
-    'Open Storage, choose Create container, and enter sda-blob. The console uses the default devstoreaccount1 namespace.',
+    'Open Storage, choose Create container, and enter sda-blob. The console is configured to show the lab’s sdabloblab storage account.',
     'Select the container, upload hello.txt containing “Hello from Floci Blob Storage.”, download it, and compare the bytes.',
     'Delete hello.txt and then delete the container. Refresh the container list to confirm it is gone.',
   ],

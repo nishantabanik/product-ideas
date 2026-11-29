@@ -274,7 +274,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       await request(`/sessions/${session.id}`, 'DELETE')
       setSession(null)
       sessionStorage.removeItem(sessionKey)
-      navigate('/local-cloud-labs')
+      navigate('/local-cloud-labs', { replace: true })
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }

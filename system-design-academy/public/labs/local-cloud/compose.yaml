@@ -27,6 +27,10 @@ services:
     environment:
       FLOCI_ENDPOINT: http://aws:4566
       FLOCI_AZURE_ENDPOINT: http://azure:4577
+      FLOCI_AZURE_ACCOUNT_NAME: sdabloblab
+      FLOCI_AZURE_SUBSCRIPTION_ID: 00000000-0000-0000-0000-000000000001
+      FLOCI_AZURE_RESOURCE_GROUP: sda-blob-rg
+      FLOCI_AZURE_LOCATION: eastus
       FLOCI_GCP_ENDPOINT: http://gcp:4588
       FLOCI_GCP_PROJECT: floci-local
       AWS_REGION: us-east-1
