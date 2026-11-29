@@ -304,6 +304,7 @@ function composeArgs(session, args) {
 }
 
 async function runCompose(session, args, timeout = COMMAND_TIMEOUT) {
+  await selectCompose()
   return run(compose.bin, composeArgs(session, args), {
     cwd: LAB_DIR,
     env: { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace },
@@ -345,26 +346,24 @@ async function waitForToolbox(session, timeout = 90_000) {
   throw new Error(`The ${labs[session.labId].title} command toolbox did not become ready. ${lastOutput.trim()}`)
 }
 
+async function toolboxReady(session) {
+  const { service } = labs[session.labId]
+  return (await runCompose(session, ['exec', '-T', service, '/bin/sh', '-c', 'true'], 10_000)).code === 0
+}
+
 async function startSession(labId) {
   const lab = labs[labId]
   if (!lab) throw new Error('Interactive mode is available for the three pilot labs only.')
+  await selectCompose()
   const active = sessions.values().next().value
   if (active) {
-    if (active.labId === labId) {
-      try {
-        await waitForToolbox(active)
-        return { session: active, lab, log: 'Resumed the existing lab session.' }
-      } catch {
-        const stopped = await runCompose(active, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
-        if (stopped.code !== 0) throw new Error(`The previous ${lab.title} session is not ready and could not be stopped. ${stopped.output.trim()}`)
-        sessions.delete(active.id)
-        await saveSessions()
-      }
-    } else {
-      throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Resume it and stop it before starting another provider.`), { activeLabId: active.labId })
+    if (await toolboxReady(active)) {
+      if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
+      throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Stop it before starting another provider.`), { activeLabId: active.labId })
     }
+    const stopped = await stopSession(active)
+    if (stopped.code !== 0) throw new Error(`The previous ${labs[active.labId].title} session is not ready and could not be stopped. ${stopped.output.trim()}`)
   }
-  await selectCompose()
   const id = randomUUID()
   const workspace = path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', id)
   await mkdir(workspace, { recursive: true })
@@ -396,9 +395,9 @@ async function startSession(labId) {
 }
 
 async function stopSession(session) {
+  session.terminal?.close()
   const stopped = await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 90_000)
   if (stopped.code === 0) {
-    session.terminal?.close()
     sessions.delete(session.id)
     await saveSessions()
   }
@@ -472,6 +471,12 @@ async function route(req, res) {
   if (!sessions.has(match[1])) await restoreSessions()
   const session = sessionFor(match[1], (req.headers.authorization ?? '').replace(/^Bearer\s+/i, ''))
   if (!session) { json(res, 401, { error: 'The lab session is missing or has expired.' }, corsHeaders(origin)); return }
+  if (req.method === 'GET' && !match[2]) {
+    if (await toolboxReady(session)) { json(res, 200, { ok: true }, corsHeaders(origin)); return }
+    const stopped = await stopSession(session)
+    json(res, stopped.code === 0 ? 410 : 502, { ok: false, error: stopped.code === 0 ? 'Lab containers were stopped because the command toolbox is no longer running.' : stopped.output }, corsHeaders(origin))
+    return
+  }
   if (req.method === 'DELETE' && !match[2]) {
     const result = await stopSession(session)
     json(res, result.code === 0 ? 200 : 502, { ok: result.code === 0, output: result.output, workspacePreserved: true }, corsHeaders(origin))
@@ -521,6 +526,7 @@ server.on('upgrade', (req, socket, head) => {
 async function attachTerminal(session, ws) {
   ws.on('error', () => ws.terminate())
   ws.once('close', () => { delete session.terminal })
+  await selectCompose()
   const env = { ...(await authEnv()), SDA_LAB_WORKSPACE: session.workspace, UV_NO_PROGRESS: '1' }
   if (process.platform === 'darwin') {
     // The node-pty 1.1.0 npm prebuild can ship its macOS helper without execute permission.

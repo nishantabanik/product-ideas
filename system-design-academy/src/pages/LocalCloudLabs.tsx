@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Code2, ExternalLink, Lightbulb, Play, Square, Terminal } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LOCAL_CLOUD_LABS } from '../content/local-labs'
 import type { LocalCloudLab, LocalIaCPath } from '../content/local-labs/types'
 import LocalLabTerminal, { type LabTerminal } from './LocalLabTerminal'
@@ -106,10 +106,12 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
 
 function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
   const sessionKey = `sda-local-lab-${lab.id}`
+  const navigate = useNavigate()
   const [session, setSession] = useState<LabSession | null>(() => {
     try { return JSON.parse(sessionStorage.getItem(sessionKey) || 'null') } catch { return null }
   })
   const [busy, setBusy] = useState(false)
+  const [sessionChecked, setSessionChecked] = useState(false)
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [helperOnline, setHelperOnline] = useState<boolean | null>(null)
   const [wantStart, setWantStart] = useState(false)
@@ -131,6 +133,24 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
     const timer = window.setInterval(() => void checkRuntime(), 4000)
     return () => window.clearInterval(timer)
   }, [session, checkRuntime])
+  useEffect(() => {
+    if (!session) { setSessionChecked(true); return }
+    let cancelled = false
+    setSessionChecked(false)
+    void fetch(`${RUNNER}/sessions/${session.id}`, { headers: { authorization: `Bearer ${session.token}` } })
+      .then(async response => {
+        if (response.ok) return
+        if (response.status === 401 || response.status === 410) {
+          if (cancelled) return
+          sessionStorage.removeItem(sessionKey)
+          setSession(null)
+          setOutput('The previous lab is no longer running. Start it again or return to the lab catalog.')
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setSessionChecked(true) })
+    return () => { cancelled = true }
+  }, [session?.id, session?.token, sessionKey])
   useEffect(() => {
     if (wantStart && runtime?.ready && !session && !busy) { setWantStart(false); void start() }
   }, [wantStart, runtime, session, busy])
@@ -181,7 +201,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     })
     const result = await response.json()
     if (!response.ok) {
-      if (response.status === 401) {
+      if (response.status === 401 || response.status === 410) {
         setSession(null)
         sessionStorage.removeItem(sessionKey)
       }
@@ -251,8 +271,10 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     if (!session) return
     setBusy(true)
     try {
-      const result = await request(`/sessions/${session.id}`, 'DELETE')
-      setSession(null); sessionStorage.removeItem(sessionKey); setOutput(`${result.output || 'Lab containers stopped.'}\nWorkspace preserved at ~/.cache/sysdesignacademy/local-labs for this session.`)
+      await request(`/sessions/${session.id}`, 'DELETE')
+      setSession(null)
+      sessionStorage.removeItem(sessionKey)
+      navigate('/local-cloud-labs')
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
@@ -267,7 +289,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
           {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
           <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The lab helper is not connected. Run npm run lab:runner from apps/system-design-academy, then check again.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
-          : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy}><Square size={15} /> Stop</button></div>}
+          : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
       <div className="grid gap-4">
         <div className="rounded-xl border border-line bg-surface p-4"><div className="flex items-center justify-between"><h4 className="font-semibold">Your task</h4><span className="chip text-[10px]">{passed ? 'Complete' : '0 / 1 verified'}</span></div><p className="mt-2 text-sm text-muted">{lab.summary}</p><ol className="mt-3 space-y-2 text-sm">{scenario.steps.map((step, i) => <li className="flex gap-2" key={step}><span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${passed ? 'bg-ok/15 text-ok' : 'bg-surface-2 text-muted'}`}>{passed ? '✓' : i + 1}</span>{step}</li>)}</ol><div className="mt-4 h-1.5 overflow-hidden rounded bg-surface-2"><div className={`h-full bg-accent transition-all ${passed ? 'w-full' : 'w-0'}`}/></div></div>
@@ -281,8 +303,9 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     <div className="card flex min-w-0 flex-col overflow-hidden">
       <div role="tablist" className="flex flex-wrap border-b border-line">{tab('terminal', 'Terminal', Terminal)}{tab('editor', 'Terraform editor', Code2)}{tab('solution', 'Solution', Lightbulb)}</div>
       <div role="tabpanel" className="flex flex-1 flex-col gap-4 p-4">
-        {session ? <LocalLabTerminal key={session.id} terminalRef={terminal} visible={panel === 'terminal'}
+        {session ? sessionChecked ? <LocalLabTerminal key={session.id} terminalRef={terminal} visible={panel === 'terminal'}
           url={`${RUNNER.replace(/^http/, 'ws')}/sessions/${session.id}/terminal`} token={session.token} />
+          : <p role="status" className="text-sm text-muted">Checking the lab session…</p>
           : panel === 'terminal' && <div aria-label="Bash terminal" className="min-h-64 rounded-lg bg-[#10131a] p-3 text-sm text-slate-300">Start the lab to connect.</div>}
         {panel === 'editor' && (session ? <div className="space-y-3">
           <div role="tablist" aria-label="Terraform layout" className="flex border-b border-line">
