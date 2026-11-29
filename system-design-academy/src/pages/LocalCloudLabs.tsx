@@ -238,7 +238,13 @@ const CLEANUP_COMMANDS: Record<string, string> = {
   }
 
   async function cleanLab() {
-    runInTerminal(CLEANUP_COMMANDS[lab.id])
+    setBusy(true)
+    setPassed(null)
+    try {
+      const result = await request(`/sessions/${session?.id}/command`, 'POST', { command: CLEANUP_COMMANDS[lab.id] })
+      setOutput(`${result.code === 0 ? 'Lab resources cleaned up.' : 'Cleanup command failed.'}\n${result.output || ''}`)
+    } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
+    finally { setBusy(false) }
   }
 
   async function stop() {

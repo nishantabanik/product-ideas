@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { chmod, lstat, mkdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
@@ -13,6 +13,8 @@ import { WebSocket, WebSocketServer } from 'ws'
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LAB_DIR = path.join(APP_DIR, 'public/labs/local-cloud')
 const PORT = Number(process.env.SDA_LAB_RUNNER_PORT || 47821)
+const SESSION_STATE_DIR = path.join(homedir(), '.cache', 'sysdesignacademy', 'runner')
+const SESSION_STATE_FILE = path.join(SESSION_STATE_DIR, `sessions-${PORT}.json`)
 const MAX_BODY = 1_100_000
 const MAX_OUTPUT = 80_000
 const COMMAND_TIMEOUT = 10 * 60_000
@@ -144,6 +146,29 @@ provider "google" {
 }
 
 const sessions = new Map()
+async function saveSessions() {
+  await mkdir(SESSION_STATE_DIR, { recursive: true, mode: 0o700 })
+  const temp = `${SESSION_STATE_FILE}.${process.pid}.tmp`
+  await writeFile(temp, JSON.stringify([...sessions.values()].map(({ id, labId, project, workspace, token }) => ({ id, labId, project, workspace, token }))), { mode: 0o600 })
+  await rename(temp, SESSION_STATE_FILE)
+}
+
+async function restoreSessions() {
+  let stored
+  try { stored = JSON.parse(await readFile(SESSION_STATE_FILE, 'utf8')) } catch (error) {
+    if (error.code !== 'ENOENT') console.error(`Could not restore saved lab sessions: ${error.message}`)
+    return
+  }
+  if (!Array.isArray(stored)) return
+  for (const item of stored) {
+    if (!item || !/^[a-f0-9-]{36}$/.test(item.id) || !labs[item.labId] ||
+      item.project !== `sda-${labs[item.labId].provider}-${item.id.slice(0, 8)}` ||
+      item.workspace !== path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', item.id) ||
+      !/^[a-f0-9]{64}$/.test(item.token)) continue
+    sessions.set(item.id, item)
+  }
+}
+await restoreSessions()
 let compose
 let dockerConfigDir
 
@@ -307,13 +332,37 @@ async function waitForConsole(provider) {
   return false
 }
 
+async function waitForToolbox(session, timeout = 90_000) {
+  const { service } = labs[session.labId]
+  const deadline = Date.now() + timeout
+  let lastOutput = ''
+  while (Date.now() < deadline) {
+    const result = await runCompose(session, ['exec', '-T', service, '/bin/sh', '-c', 'true'], 10_000)
+    if (result.code === 0) return true
+    lastOutput = result.output
+    await new Promise(resolve => setTimeout(resolve, 1_000))
+  }
+  throw new Error(`The ${labs[session.labId].title} command toolbox did not become ready. ${lastOutput.trim()}`)
+}
+
 async function startSession(labId) {
   const lab = labs[labId]
   if (!lab) throw new Error('Interactive mode is available for the three pilot labs only.')
   const active = sessions.values().next().value
   if (active) {
-    if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
-    throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Resume it and stop it before starting another provider.`), { activeLabId: active.labId })
+    if (active.labId === labId) {
+      try {
+        await waitForToolbox(active)
+        return { session: active, lab, log: 'Resumed the existing lab session.' }
+      } catch {
+        const stopped = await runCompose(active, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
+        if (stopped.code !== 0) throw new Error(`The previous ${lab.title} session is not ready and could not be stopped. ${stopped.output.trim()}`)
+        sessions.delete(active.id)
+        await saveSessions()
+      }
+    } else {
+      throw Object.assign(new Error(`The ${labs[active.labId].title} lab is already running. Resume it and stop it before starting another provider.`), { activeLabId: active.labId })
+    }
   }
   await selectCompose()
   const id = randomUUID()
@@ -323,14 +372,24 @@ async function startSession(labId) {
   await writeFile(path.join(workspace, 'main.tf'), lab.starterFile)
   const session = { id, labId, project: `sda-${lab.provider}-${id.slice(0, 8)}`, workspace, token: randomBytes(32).toString('hex') }
   sessions.set(id, session)
+  await saveSessions()
   // Start the Floci UI beside the emulator so the in-lab console link is live.
   const started = await runCompose(session, ['--profile', 'console', 'up', '--build', '-d', lab.provider, lab.service, 'console'], 20 * 60_000)
   if (started.code !== 0 || !(await waitForConsole(lab.provider))) {
     await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
     sessions.delete(id)
+    await saveSessions()
     throw new Error(started.code !== 0
       ? started.output || 'The local provider containers failed to start.'
       : 'Floci GUI could not reach this emulator within 30 seconds. Check local port 4500 and retry.')
+  }
+  try {
+    await waitForToolbox(session)
+  } catch (error) {
+    await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
+    sessions.delete(id)
+    await saveSessions()
+    throw error
   }
   return { session, lab, log: started.output }
 }
@@ -340,6 +399,7 @@ async function stopSession(session) {
   if (stopped.code === 0) {
     session.terminal?.close()
     sessions.delete(session.id)
+    await saveSessions()
   }
   return stopped
 }
