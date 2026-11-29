@@ -251,7 +251,8 @@ function run(bin, args, options = {}) {
 }
 
 async function hasCommand(bin) {
-  return (await run('/bin/sh', ['-c', `command -v ${bin}`], { timeout: 3_000 })).code === 0
+  const finder = process.platform === 'win32' ? 'where.exe' : 'which'
+  return (await run(finder, [bin], { timeout: 3_000 })).code === 0
 }
 
 /** Reports which container runtimes are installed and running on this computer. Only fixed commands run here. */
@@ -269,10 +270,14 @@ async function detectRuntime() {
 
 async function selectCompose() {
   if (compose) return compose
+  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
+  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
   const candidates = [
-    { bin: 'docker', prefix: ['compose'] },
-    { bin: 'podman', prefix: ['compose'] },
-    { bin: 'uvx', prefix: ['--from', 'podman-compose==1.6.0', 'podman-compose'] },
+    ...(dockerRunning ? [{ bin: 'docker', prefix: ['compose'] }] : []),
+    ...(podmanRunning ? [
+      { bin: 'podman', prefix: ['compose'] },
+      { bin: 'uvx', prefix: ['--from', 'podman-compose==1.6.0', 'podman-compose'] },
+    ] : []),
   ]
   for (const candidate of candidates) {
     const result = await run(candidate.bin, [...candidate.prefix, 'version'], { timeout: 15_000 })
@@ -439,15 +444,15 @@ async function safeWrite(session, relative, content) {
 
 async function verifyLab(session) {
   if (session.labId === 'aws-s3-local') {
-    const r = await execInLab(session, 'aws s3 cp s3://local-s3-lab/hello.txt -', 60_000)
+    const r = await execInLab(session, `aws s3api head-bucket --bucket local-s3-lab && printf '%s' 'Hello from the local S3 lab.' | aws s3 cp - s3://local-s3-lab/hello.txt --only-show-errors && actual=$(aws s3 cp s3://local-s3-lab/hello.txt -) && test "$actual" = 'Hello from the local S3 lab.'`, 60_000)
     const passed = r.code === 0 && r.output.includes('Hello from the local S3 lab.')
     return {
       passed,
       message: passed
-        ? 'Success: the S3 bucket and hello.txt object were created, and the expected contents were read back.'
+        ? 'Success: the local-s3-lab bucket is available, and hello.txt was written and read back with the expected contents.'
         : r.code !== 0
-          ? `Verification failed: could not read s3://local-s3-lab/hello.txt. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
-          : 'Verification failed: s3://local-s3-lab/hello.txt exists, but its contents do not match the expected lab text.',
+          ? `Verification failed: could not complete the S3 bucket and object check. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
+          : 'Verification failed: s3://local-s3-lab/hello.txt does not contain the expected lab text.',
     }
   }
   if (session.labId === 'azure-blob-local') {
@@ -462,15 +467,17 @@ async function verifyLab(session) {
           : 'Verification failed: sdabloblab/sda-blob/hello.txt exists, but its contents do not match the expected lab text.',
     }
   }
-  const r = await execInLab(session, `gcloud pubsub subscriptions pull local-subscription --auto-ack --format=json`, 60_000)
-  const passed = r.code === 0 && r.output.includes('aGVsbG8=')
+  const message = `sda-verify-${randomBytes(8).toString('hex')}`
+  const encodedMessage = Buffer.from(message).toString('base64')
+  const r = await execInLab(session, `gcloud pubsub topics publish local-topic --message='${message}' --quiet && gcloud pubsub subscriptions pull local-subscription --auto-ack --limit=100 --format=json`, 60_000)
+  const passed = r.code === 0 && r.output.includes(encodedMessage)
   return {
     passed,
     message: passed
-      ? 'Success: the Pub/Sub topic and subscription are working, and the hello message was received.'
+      ? 'Success: local-topic and local-subscription are working, and a published message was received and acknowledged.'
       : r.code !== 0
-        ? `Verification failed: could not pull a message from subscription local-subscription. ${r.output.trim() || `gcloud exited with code ${r.code}.`}`
-        : 'Verification failed: local-subscription returned no hello message. Create the topic and subscription, then publish hello.',
+        ? `Verification failed: could not publish to local-topic and receive the message from local-subscription. ${r.output.trim() || `gcloud exited with code ${r.code}.`}`
+        : 'Verification failed: local-subscription did not return the message published to local-topic.',
   }
 }
 
