@@ -23,17 +23,40 @@
   "build": {
     "appId": "com.sysdesignacademy.app",
     "productName": "System Design Academy",
-    "directories": { "output": "release" },
-    "files": ["electron/**/*", "package.json"],
-    "extraResources": [
-      { "from": "dist", "to": "app-dist" },
-      { "from": "scripts", "to": "scripts" },
-      { "from": "public/labs/local-cloud", "to": "labs/local-cloud" }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
     ],
-    "asarUnpack": ["node_modules/node-pty/**/*"],
-    "mac": { "target": "dmg", "category": "public.app-category.education" },
-    "win": { "target": "nsis" },
-    "linux": { "target": "AppImage" },
+    "extraResources": [
+      {
+        "from": "dist",
+        "to": "app-dist"
+      },
+      {
+        "from": "scripts",
+        "to": "scripts"
+      },
+      {
+        "from": "public/labs/local-cloud",
+        "to": "labs/local-cloud"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.education"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    },
     "publish": null
   },
   "dependencies": {
@@ -69,6 +92,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "simple-icons": "^16.38.1",
     "tailwindcss": "^4.3.5",
