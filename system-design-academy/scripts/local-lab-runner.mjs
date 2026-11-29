@@ -469,8 +469,8 @@ async function verifyLab(session) {
   }
   const message = `sda-verify-${randomBytes(8).toString('hex')}`
   const encodedMessage = Buffer.from(message).toString('base64')
-  const r = await execInLab(session, `gcloud pubsub topics publish local-topic --message='${message}' --quiet && gcloud pubsub subscriptions pull local-subscription --auto-ack --limit=100 --format=json`, 60_000)
-  const passed = r.code === 0 && r.output.includes(encodedMessage)
+  const r = await execInLab(session, `gcloud pubsub topics publish local-topic --message='${message}' --quiet && pulled=$(gcloud pubsub subscriptions pull local-subscription --limit=100 --format=json) && ack_id=$(printf '%s' "$pulled" | jq -r --arg payload '${encodedMessage}' '.[] | select(.message.data == $payload) | .ackId' | head -n1) && if [ -z "$ack_id" ]; then echo 'Verification probe was not received by local-subscription.' >&2; exit 1; fi && gcloud pubsub subscriptions ack local-subscription --ack-ids "$ack_id"`, 60_000)
+  const passed = r.code === 0
   return {
     passed,
     message: passed
