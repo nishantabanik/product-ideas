@@ -26,6 +26,14 @@ resource "azurerm_storage_blob" "hello" {
   content_type           = "text/plain"
 }
 
+resource "terraform_data" "read_back" {
+  input = azurerm_storage_blob.hello.id
+
+  provisioner "local-exec" {
+    command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \"$actual\" = 'Hello from Floci Blob Storage.'"
+  }
+}
+
 output "result" {
   value = azurerm_storage_blob.hello.url
 }

@@ -62,11 +62,8 @@ type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
 
 const RUNNER = 'http://127.0.0.1:47821'
 const RUNTIME_OPTIONS: { name: string; url: string; engine: string; note: string }[] = [
-  { name: 'Docker Desktop', url: 'https://www.docker.com/products/docker-desktop/', engine: 'docker', note: 'Recommended on macOS and Windows.' },
-  { name: 'Podman Desktop', url: 'https://podman-desktop.io/downloads', engine: 'podman', note: 'Free and open source. Runs a small Linux VM.' },
-  { name: 'Rancher Desktop', url: 'https://rancherdesktop.io/', engine: 'docker', note: 'Docker-compatible. Choose the dockerd (moby) engine.' },
-  { name: 'Kind', url: 'https://kind.sigs.k8s.io/docs/user/quick-start/', engine: 'kind', note: 'Kubernetes in Docker. Still needs Docker or Podman running.' },
-  { name: 'k3s', url: 'https://docs.k3s.io/quick-start', engine: 'k3s', note: 'Linux Kubernetes. Labs cannot run on k3s alone yet.' },
+  { name: 'Docker Desktop', url: 'https://www.docker.com/products/docker-desktop/', engine: 'docker', note: 'Available for Windows, macOS, and Linux.' },
+  { name: 'Podman Desktop', url: 'https://podman-desktop.io/downloads', engine: 'podman', note: 'Available for Windows, macOS, and Linux.' },
 ]
 
 function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStatus | null; helperOnline: boolean | null; onCheck: () => void }) {
@@ -78,7 +75,7 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
     </div>
     <div className="space-y-1">
       <div className="font-semibold">1. Lab helper · {helperStatus}</div>
-      {!helperOnline && <p className="text-muted">In the product-ideas repository, open <code>apps/system-design-academy</code> and run <code>npm run lab:runner</code>. Keep that terminal open.</p>}
+      {helperOnline === false && <p className="text-warn">This browser is not connected to the Academy local lab helper. Installing Docker Desktop or Podman Desktop alone cannot start containers from a website; a customer installer for the helper is not available in this build.</p>}
     </div>
     <div className="space-y-2">
       <div className="font-semibold">2. Install one runtime</div>
@@ -155,25 +152,35 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
   }, [wantStart, runtime, session, busy])
 const TERRAFORM_APPLY = 'terraform init -input=false && terraform plan -out=local.plan && terraform apply -auto-approve local.plan'
 const CLI_EXAMPLES: Record<string, string> = {
-  'aws-s3-local': `aws s3 mb s3://local-s3-lab 2>/dev/null || true
+  'aws-s3-local': `set -e
+aws s3 mb s3://local-s3-lab || aws s3api head-bucket --bucket local-s3-lab
 printf 'Hello from the local S3 lab.' | aws s3 cp - s3://local-s3-lab/hello.txt
-aws s3 cp s3://local-s3-lab/hello.txt -`,
-  'azure-blob-local': `az group create --name sda-blob-rg --location eastus >/dev/null
+actual=$(aws s3 cp s3://local-s3-lab/hello.txt -)
+test "$actual" = 'Hello from the local S3 lab.'
+printf 'S3 object read back successfully: %s\\n' "$actual"`,
+  'azure-blob-local': `set -e
+az group create --name sda-blob-rg --location eastus >/dev/null
 az storage account create --name sdabloblab --resource-group sda-blob-rg --location eastus --sku Standard_LRS >/dev/null
-az storage container create --name sda-blob --account-name sdabloblab --auth-mode login || true
+az storage container create --name sda-blob --account-name sdabloblab --auth-mode login >/dev/null || az storage container show --name sda-blob --account-name sdabloblab --auth-mode login >/dev/null
 printf 'Hello from Floci Blob Storage.' > /workspace/hello.txt
 az storage blob upload --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/hello.txt --auth-mode login --overwrite
 az storage blob download --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/downloaded.txt --auth-mode login --overwrite
-cat /workspace/downloaded.txt`,
-  'gcp-pubsub-local': `gcloud pubsub topics create local-topic || true
-gcloud pubsub subscriptions create local-subscription --topic=local-topic || true
+actual=$(cat /workspace/downloaded.txt)
+test "$actual" = 'Hello from Floci Blob Storage.'
+printf 'Blob read back successfully: %s\\n' "$actual"`,
+  'gcp-pubsub-local': `set -e
+gcloud pubsub topics create local-topic || gcloud pubsub topics describe local-topic >/dev/null
+gcloud pubsub subscriptions create local-subscription --topic=local-topic || gcloud pubsub subscriptions describe local-subscription >/dev/null
 gcloud pubsub topics publish local-topic --message='hello'
-gcloud pubsub subscriptions pull local-subscription --auto-ack`,
+received=$(gcloud pubsub subscriptions pull local-subscription --auto-ack --format=json)
+printf '%s\\n' "$received" | jq -e '.[0].message.data == "aGVsbG8="' >/dev/null
+printf 'pubsub-round-trip:hello\\n' > /workspace/.sda-pubsub-round-trip
+printf 'Published, received, and acknowledged: hello\\n'`,
 }
 const CLEANUP_COMMANDS: Record<string, string> = {
   'aws-s3-local': `if terraform state list 2>/dev/null | grep -q '^aws_s3_bucket.lab$'; then aws s3 rm s3://local-s3-lab --recursive && terraform destroy -auto-approve -input=false; else aws s3 rb s3://local-s3-lab --force; fi`,
   'azure-blob-local': `if terraform state list 2>/dev/null | grep -q 'azurerm_'; then terraform destroy -auto-approve -input=false; else az storage blob delete-batch --account-name sdabloblab --source sda-blob --auth-mode login || true; az storage container delete --name sda-blob --account-name sdabloblab --auth-mode login || true; az storage account delete --name sdabloblab --resource-group sda-blob-rg --yes || true; az group delete --name sda-blob-rg --yes; fi`,
-  'gcp-pubsub-local': `if terraform state list 2>/dev/null | grep -q 'google_pubsub_'; then terraform destroy -auto-approve -input=false; else gcloud pubsub subscriptions delete local-subscription --quiet 2>/dev/null || true; gcloud pubsub topics delete local-topic --quiet; fi`,
+  'gcp-pubsub-local': `if terraform state list 2>/dev/null | grep -q 'google_pubsub_'; then terraform destroy -auto-approve -input=false; else gcloud pubsub subscriptions delete local-subscription --quiet 2>/dev/null || true; gcloud pubsub topics delete local-topic --quiet; fi && rm -f /workspace/.sda-pubsub-round-trip`,
 }
 
   const terminal = useRef<LabTerminal>(null)
@@ -227,7 +234,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
 }`)
       sessionStorage.setItem(`${sessionKey}-terraform`, result.starter)
       setOutput('')
-    } catch (error) { setOutput(error instanceof TypeError ? 'The lab helper is not running. In apps/system-design-academy, run npm run lab:runner, then try again.' : error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setOutput(error instanceof TypeError ? 'The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.' : error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -287,7 +294,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
         <div><span className="text-xs font-semibold uppercase tracking-wide text-accent">Guided local scenario · no cloud account</span><h3 className="mt-1 text-lg font-semibold">{scenario.title}</h3><p className="text-sm text-muted">Use standard {lab.provider.toUpperCase()} CLI commands or Terraform in the local sandbox.</p></div>
         {!session ? <div className="flex flex-wrap items-center gap-2">
           {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The lab helper is not connected. Run npm run lab:runner from apps/system-design-academy, then check again.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
@@ -428,18 +435,12 @@ export default function LocalCloudLabs() {
         {labs.some(lab => !PILOT_LABS.has(lab.id)) && <details className="card px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold">Set up {provider.label} locally</summary>
           <div className="mt-3 space-y-3 text-sm text-muted">
-            <p><strong>Prerequisites:</strong> Node.js 22.12 or later, Git, and either Docker Desktop or Podman Desktop installed and running. These steps are the same on Windows, macOS, and Linux. No AWS, Azure, or Google Cloud account or CLI is required.</p>
+            <p><strong>Prerequisite:</strong> install and start either <a className="text-accent hover:underline" href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> or <a className="text-accent hover:underline" href="https://podman-desktop.io/downloads">Podman Desktop</a>. Both are available for Windows, macOS, and Linux. No cloud account or provider CLI is needed.</p>
             <ol className="list-decimal space-y-1 pl-5">
-              <li>Install and start Docker Desktop or Podman Desktop; wait until its engine is running.</li>
-              <li>Clone the Academy repository, open its app folder, install dependencies, and start the local helper:</li>
+              <li>Install one of the container apps above and wait for its engine to start.</li>
+              <li>Choose {provider.label}, click <strong>Connect to Lab</strong>, then click <strong>Start lab</strong>.</li>
             </ol>
-            <CommandList title="Run the local lab helper" commands={[
-              'git clone https://github.com/nishantabanik/product-ideas.git',
-              'cd product-ideas/.000-my-learnings/001-claude-code/apps/system-design-academy',
-              'npm install',
-              'npm run lab:runner',
-            ]} />
-            <p>Keep the helper terminal open. Return to this page, choose {provider.label}, and click <strong>Connect to Lab</strong> on a pilot. The helper starts the emulator, tools, and Floci GUI automatically; you do not need to run Compose or <code>uvx</code> yourself. If Podman reports that Compose is missing, <a className="text-accent hover:underline" href="https://docs.astral.sh/uv/getting-started/installation/">install uv</a>; the helper will run Podman Compose for you.</p>
+            <p className="text-warn">The hosted page still requires the Academy local lab helper to be installed and running on your computer. Web browsers cannot start local containers directly, and a customer installer for this helper is not available yet.</p>
             <p>Labs use local emulators and fake credentials only. Never enter real cloud credentials.</p>
           </div>
         </details>}

@@ -34,6 +34,27 @@ const labs = {
     starterFile: `resource "aws_s3_bucket" "lab" {
   bucket = "local-s3-lab"
 }
+
+resource "aws_s3_object" "hello" {
+  bucket       = aws_s3_bucket.lab.id
+  key          = "hello.txt"
+  content      = "Hello from the local S3 lab.\\n"
+  content_type = "text/plain"
+}
+
+data "aws_s3_object" "read_back" {
+  bucket     = aws_s3_object.hello.bucket
+  key        = aws_s3_object.hello.key
+  depends_on = [aws_s3_object.hello]
+}
+
+output "read_back" {
+  value = data.aws_s3_object.read_back.body
+  precondition {
+    condition     = data.aws_s3_object.read_back.body == "Hello from the local S3 lab.\\n"
+    error_message = "The S3 object did not read back with the expected lab text."
+  }
+}
 `,
     providerFile: `terraform {
   required_providers {
@@ -86,6 +107,14 @@ resource "azurerm_storage_blob" "hello" {
   source_content         = "Hello from Floci Blob Storage."
   content_type           = "text/plain"
 }
+
+resource "terraform_data" "read_back" {
+  input = azurerm_storage_blob.hello.id
+
+  provisioner "local-exec" {
+    command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \\"$actual\\" = 'Hello from Floci Blob Storage.'"
+  }
+}
 `,
     providerFile: `terraform {
   required_version = "~> 1.10.0"
@@ -123,6 +152,25 @@ locals { location = "eastus" }
 resource "google_pubsub_subscription" "lab" {
   name  = "local-subscription"
   topic = google_pubsub_topic.lab.id
+}
+
+resource "terraform_data" "message_round_trip" {
+  input = {
+    topic        = google_pubsub_topic.lab.id
+    subscription = google_pubsub_subscription.lab.id
+    message      = "hello"
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      set -eu
+      curl -fsS --noproxy '*' -H 'Content-Type: application/json' -d '{"messages":[{"data":"aGVsbG8="}]}' 'http://gcp:4588/v1/projects/floci-local/topics/local-topic:publish' >/dev/null
+      received=$(curl -fsS --noproxy '*' -H 'Content-Type: application/json' -d '{"maxMessages":1,"returnImmediately":true}' 'http://gcp:4588/v1/projects/floci-local/subscriptions/local-subscription:pull')
+      printf '%s\\n' "$received" | jq -e '.receivedMessages[0].message.data == "aGVsbG8="' >/dev/null
+      printf '%s\\n' "$received" | jq -ce '{ackIds: [.receivedMessages[].ackId]}' | curl -fsS --noproxy '*' -H 'Content-Type: application/json' --data-binary @- 'http://gcp:4588/v1/projects/floci-local/subscriptions/local-subscription:acknowledge' >/dev/null
+      printf 'pubsub-round-trip:hello\\n' > .sda-pubsub-round-trip
+    EOT
+  }
 }
 `,
     providerFile: `terraform {
@@ -444,14 +492,14 @@ async function safeWrite(session, relative, content) {
 
 async function verifyLab(session) {
   if (session.labId === 'aws-s3-local') {
-    const r = await execInLab(session, `aws s3api head-bucket --bucket local-s3-lab && printf '%s' 'Hello from the local S3 lab.' | aws s3 cp - s3://local-s3-lab/hello.txt --only-show-errors && actual=$(aws s3 cp s3://local-s3-lab/hello.txt -) && test "$actual" = 'Hello from the local S3 lab.'`, 60_000)
+    const r = await execInLab(session, 'aws s3 cp s3://local-s3-lab/hello.txt -', 60_000)
     const passed = r.code === 0 && r.output.includes('Hello from the local S3 lab.')
     return {
       passed,
       message: passed
-        ? 'Success: the local-s3-lab bucket is available, and hello.txt was written and read back with the expected contents.'
+        ? 'Success: the local-s3-lab bucket contains hello.txt with the expected contents.'
         : r.code !== 0
-          ? `Verification failed: could not complete the S3 bucket and object check. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
+          ? `Verification failed: could not read s3://local-s3-lab/hello.txt. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
           : 'Verification failed: s3://local-s3-lab/hello.txt does not contain the expected lab text.',
     }
   }
@@ -467,17 +515,15 @@ async function verifyLab(session) {
           : 'Verification failed: sdabloblab/sda-blob/hello.txt exists, but its contents do not match the expected lab text.',
     }
   }
-  const message = `sda-verify-${randomBytes(8).toString('hex')}`
-  const encodedMessage = Buffer.from(message).toString('base64')
-  const r = await execInLab(session, `gcloud pubsub topics publish local-topic --message='${message}' --quiet && pulled=$(gcloud pubsub subscriptions pull local-subscription --limit=100 --format=json) && ack_id=$(printf '%s' "$pulled" | jq -r --arg payload '${encodedMessage}' '.[] | select(.message.data == $payload) | .ackId' | head -n1) && if [ -z "$ack_id" ]; then echo 'Verification probe was not received by local-subscription.' >&2; exit 1; fi && gcloud pubsub subscriptions ack local-subscription --ack-ids "$ack_id"`, 60_000)
+  const r = await execInLab(session, `gcloud pubsub topics describe local-topic >/dev/null && gcloud pubsub subscriptions describe local-subscription >/dev/null && test "$(cat .sda-pubsub-round-trip 2>/dev/null)" = 'pubsub-round-trip:hello'`, 60_000)
   const passed = r.code === 0
   return {
     passed,
     message: passed
-      ? 'Success: local-topic and local-subscription are working, and a published message was received and acknowledged.'
+      ? 'Success: local-topic and local-subscription exist, and the hello message was published, received, and acknowledged.'
       : r.code !== 0
-        ? `Verification failed: could not publish to local-topic and receive the message from local-subscription. ${r.output.trim() || `gcloud exited with code ${r.code}.`}`
-        : 'Verification failed: local-subscription did not return the message published to local-topic.',
+        ? `Verification failed: local-topic and local-subscription must exist, and the hello publish/receive/acknowledge workflow must complete. ${r.output.trim() || 'Run the complete Pub/Sub solution, then verify again.'}`
+        : 'Verification failed: the Pub/Sub publish/receive/acknowledge workflow is not complete. Run the complete solution, then verify again.',
   }
 }
 
