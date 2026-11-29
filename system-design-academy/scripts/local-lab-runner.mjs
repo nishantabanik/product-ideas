@@ -440,15 +440,38 @@ async function safeWrite(session, relative, content) {
 async function verifyLab(session) {
   if (session.labId === 'aws-s3-local') {
     const r = await execInLab(session, 'aws s3 cp s3://local-s3-lab/hello.txt -', 60_000)
-    return { passed: r.code === 0 && r.output.includes('Hello from the local S3 lab.'), output: r.output }
+    const passed = r.code === 0 && r.output.includes('Hello from the local S3 lab.')
+    return {
+      passed,
+      message: passed
+        ? 'Success: the S3 bucket and hello.txt object were created, and the expected contents were read back.'
+        : r.code !== 0
+          ? `Verification failed: could not read s3://local-s3-lab/hello.txt. ${r.output.trim() || `AWS CLI exited with code ${r.code}.`}`
+          : 'Verification failed: s3://local-s3-lab/hello.txt exists, but its contents do not match the expected lab text.',
+    }
   }
   if (session.labId === 'azure-blob-local') {
     const r = await execInLab(session, 'az storage blob download --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/.academy-check.txt --auth-mode login --only-show-errors && cat /workspace/.academy-check.txt', 90_000)
-    return { passed: r.code === 0 && r.output.includes('Hello from Floci Blob Storage.'), output: r.output }
+    const passed = r.code === 0 && r.output.includes('Hello from Floci Blob Storage.')
+    return {
+      passed,
+      message: passed
+        ? 'Success: the Azure storage account, sda-blob container, and hello.txt blob are available, and the expected contents were read back.'
+        : r.code !== 0
+          ? `Verification failed: could not download sdabloblab/sda-blob/hello.txt. ${r.output.trim() || `Azure CLI exited with code ${r.code}.`}`
+          : 'Verification failed: sdabloblab/sda-blob/hello.txt exists, but its contents do not match the expected lab text.',
+    }
   }
   const r = await execInLab(session, `gcloud pubsub subscriptions pull local-subscription --auto-ack --format=json`, 60_000)
   const passed = r.code === 0 && r.output.includes('aGVsbG8=')
-  return { passed, output: r.output }
+  return {
+    passed,
+    message: passed
+      ? 'Success: the Pub/Sub topic and subscription are working, and the hello message was received.'
+      : r.code !== 0
+        ? `Verification failed: could not pull a message from subscription local-subscription. ${r.output.trim() || `gcloud exited with code ${r.code}.`}`
+        : 'Verification failed: local-subscription returned no hello message. Create the topic and subscription, then publish hello.',
+  }
 }
 
 async function route(req, res) {
@@ -479,7 +502,11 @@ async function route(req, res) {
   }
   if (req.method === 'DELETE' && !match[2]) {
     const result = await stopSession(session)
-    json(res, result.code === 0 ? 200 : 502, { ok: result.code === 0, output: result.output, workspacePreserved: true }, corsHeaders(origin))
+    json(res, result.code === 0 ? 200 : 502, {
+      ok: result.code === 0,
+      ...(result.code === 0 ? {} : { error: 'The lab containers could not be stopped. Check the local helper output and try again.' }),
+      workspacePreserved: true,
+    }, corsHeaders(origin))
     return
   }
   try {

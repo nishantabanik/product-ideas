@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Code2, ExternalLink, Lightbulb, Play, Square, Terminal } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { LOCAL_CLOUD_LABS } from '../content/local-labs'
 import type { LocalCloudLab, LocalIaCPath } from '../content/local-labs/types'
 import LocalLabTerminal, { type LabTerminal } from './LocalLabTerminal'
@@ -56,7 +56,7 @@ function IaCCard({ label, value }: { label: string; value: LocalIaCPath }) {
 }
 
 type LabSession = { id: string; token: string; challenge: string; files: string[] }
-type RunnerResult = { code?: number; output?: string; passed?: boolean; error?: string; path?: string; bytes?: number }
+type RunnerResult = { code?: number; output?: string; passed?: boolean; message?: string; error?: string; path?: string; bytes?: number }
 type RuntimeEngine = { id: string; name: string; installed: boolean; running: boolean; note?: string }
 type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
 
@@ -106,7 +106,6 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
 
 function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
   const sessionKey = `sda-local-lab-${lab.id}`
-  const navigate = useNavigate()
   const [session, setSession] = useState<LabSession | null>(() => {
     try { return JSON.parse(sessionStorage.getItem(sessionKey) || 'null') } catch { return null }
   })
@@ -242,7 +241,8 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     setBusy(true); setPassed(null)
     try {
       const result = await request(`/sessions/${session?.id}/verify`, 'POST', {})
-      setPassed(Boolean(result.passed)); setOutput(`${result.passed ? 'Lab check passed.' : 'Lab check not passed yet.'}\n${result.output || ''}`)
+      setPassed(Boolean(result.passed))
+      setOutput(result.message || (result.passed ? 'The lab task completed successfully.' : 'Verification failed. Check that the required resources exist and contain the expected data.'))
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
@@ -262,7 +262,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     setPassed(null)
     try {
       const result = await request(`/sessions/${session?.id}/command`, 'POST', { command: CLEANUP_COMMANDS[lab.id] })
-      setOutput(`${result.code === 0 ? 'Lab resources cleaned up.' : 'Cleanup command failed.'}\n${result.output || ''}`)
+      setOutput(result.code === 0 ? 'Lab resources cleaned up successfully.' : 'Cleanup failed. Review the terminal for the command error and try again.')
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
@@ -274,7 +274,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       await request(`/sessions/${session.id}`, 'DELETE')
       setSession(null)
       sessionStorage.removeItem(sessionKey)
-      navigate('/local-cloud-labs', { replace: true })
+      window.location.replace('/local-cloud-labs')
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
@@ -298,7 +298,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       {!session && activeLabId && PILOT_LABS.has(activeLabId)
         ? <p className="text-sm text-warn">An earlier lab session is still active. <Link className="underline" to={`/labs/local-cloud/run/${activeLabId}`}>Return to that lab</Link>, click Start lab to resume it, then Stop before switching providers.</p>
         : !session && !runtime?.ready && <RuntimeSetup runtime={runtime} helperOnline={helperOnline} onCheck={() => void checkRuntime()} />}
-      {output && <pre role="status" className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{output}</pre>}
+      {output && <p role="status" className="text-sm text-muted">{output}</p>}
     </aside>
     <div className="card flex min-w-0 flex-col overflow-hidden">
       <div role="tablist" className="flex flex-wrap border-b border-line">{tab('terminal', 'Terminal', Terminal)}{tab('editor', 'Terraform editor', Code2)}{tab('solution', 'Solution', Lightbulb)}</div>
@@ -458,7 +458,7 @@ export default function LocalCloudLabs() {
                   {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
                 </summary>
                 <div className="mt-4">{PILOT_LABS.has(lab.id)
-                  ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted">{lab.summary}</p><Link to={`/labs/local-cloud/run/${lab.id}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary text-sm">Connect to Lab <ExternalLink size={14} aria-label="opens in a new tab" /></Link></div>
+                  ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted">{lab.summary}</p><Link to={`/labs/local-cloud/run/${lab.id}`} className="btn btn-primary text-sm">Connect to Lab <ExternalLink size={14} aria-label="opens in this tab" /></Link></div>
                   : <LabDetails lab={lab} />}</div>
               </details>
             </li>

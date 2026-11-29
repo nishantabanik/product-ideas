@@ -960,7 +960,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(fixHtml).toContain(cloudProblem.title)
   })
 
-  it('T1-F06-06: The three pilots link to dedicated workspaces in a separate tab', async () => {
+  it('T1-F06-06: The three pilots open dedicated workspaces in the current tab', async () => {
     const html = await renderRoute('/labs/local-cloud')
     assertRouteRendered(html, '/labs/local-cloud')
     expect(html).toContain('Hands-on Local Cloud Labs')
@@ -968,8 +968,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(html).not.toContain('Azure Blob Storage on Floci')
     expect(html).toContain('Set up AWS locally')
     expect(html).toContain('/labs/local-cloud/run/aws-s3-local')
-    expect(html).toContain('target="_blank"')
-    expect(html).toContain('rel="noopener noreferrer"')
+    expect(html).not.toContain('target="_blank"')
     expect(html).not.toContain('<iframe')
     expect(html).toContain('For the three guided pilot labs, use')
     expect(html).toContain('uvx --from podman-compose==1.6.0 podman-compose')
