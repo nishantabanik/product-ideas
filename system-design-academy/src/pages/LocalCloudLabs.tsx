@@ -239,7 +239,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
 }`)
       sessionStorage.setItem(`${sessionKey}-terraform`, result.starter)
       setOutput('')
-    } catch (error) { setPassed(false); setOutput(error instanceof TypeError ? 'The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.' : error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof TypeError ? 'Install Podman Desktop or Docker Desktop to start this lab. Once it is running, this page will show it as detected.' : error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -301,8 +301,10 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><span className="text-xs font-semibold uppercase tracking-wide text-accent">Guided local scenario · no cloud account</span><h3 className="mt-1 text-lg font-semibold">{scenario.title}</h3><p className="text-sm text-muted">Use standard {lab.provider.toUpperCase()} CLI commands or Terraform in the local sandbox.</p></div>
         {!session ? <div className="flex flex-wrap items-center gap-2">
-          {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.') } else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+          {activeRuntime && helperOnline
+            ? <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker Desktop detected'}</span>
+            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">Please install <a className="underline" href={RUNTIME_OPTIONS[1].url} target="_blank" rel="noopener noreferrer">Podman Desktop</a> or <a className="underline" href={RUNTIME_OPTIONS[0].url} target="_blank" rel="noopener noreferrer">Docker Desktop</a> to start this lab.</span>}
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('Install Podman Desktop or Docker Desktop to start this lab. Once it is running, this page will show it as detected.') } else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
