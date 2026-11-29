@@ -11,7 +11,7 @@ import { spawn as spawnPty } from 'node-pty'
 import { WebSocket, WebSocketServer } from 'ws'
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const LAB_DIR = path.join(APP_DIR, 'public/labs/local-cloud')
+const LAB_DIR = process.env.SDA_LAB_DIR || path.join(APP_DIR, 'public/labs/local-cloud')
 const PORT = Number(process.env.SDA_LAB_RUNNER_PORT || 47821)
 const SESSION_STATE_DIR = path.join(homedir(), '.cache', 'sysdesignacademy', 'runner')
 const SESSION_STATE_FILE = path.join(SESSION_STATE_DIR, `sessions-${PORT}.json`)
