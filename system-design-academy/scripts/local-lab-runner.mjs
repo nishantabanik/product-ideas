@@ -386,10 +386,11 @@ async function startSession(labId) {
   try {
     await waitForToolbox(session)
   } catch (error) {
+    const toolboxLogs = await runCompose(session, ['logs', '--no-color', lab.service], 15_000)
     await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
     sessions.delete(id)
     await saveSessions()
-    throw error
+    throw new Error(`${error.message}${toolboxLogs.output.trim() ? `\nToolbox startup logs:\n${toolboxLogs.output.trim()}` : ''}`)
   }
   return { session, lab, log: started.output }
 }
