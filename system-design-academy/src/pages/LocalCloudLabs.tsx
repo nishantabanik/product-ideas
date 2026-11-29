@@ -391,12 +391,6 @@ export default function LocalCloudLabs() {
   const [params] = useSearchParams()
   const provider = PROVIDERS.find(item => item.id === params.get('provider')) ?? PROVIDERS[0]
   const labs = LOCAL_CLOUD_LABS.filter(lab => lab.provider === provider.id)
-  const dockerCompose = 'docker compose'
-  const podmanCompose = 'uvx --from podman-compose==1.6.0 podman-compose'
-  const dockerStart = `${dockerCompose} --profile ${provider.id} --profile console up -d ${provider.id} console`
-  const podmanStart = `${podmanCompose} --profile ${provider.id} --profile console up -d ${provider.id} console`
-  const stopDocker = `${dockerCompose} --profile ${provider.id} --profile console down`
-  const stopPodman = `${podmanCompose} --profile ${provider.id} --profile console down`
 
   return (
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-5">
@@ -434,16 +428,19 @@ export default function LocalCloudLabs() {
         {labs.some(lab => !PILOT_LABS.has(lab.id)) && <details className="card px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold">Set up {provider.label} locally</summary>
           <div className="mt-3 space-y-3 text-sm text-muted">
-            <p>For the three guided pilot labs, use <strong>Connect to Lab</strong> below. Start the app’s lab helper with <code>npm run lab:runner</code>; it detects a running Podman or Docker engine and launches the matching emulator, toolbox, and console for you.</p>
-            <p>For the manual GUI path, <a href="/labs/local-cloud/compose.yaml" download className="text-accent hover:underline">download compose.yaml</a> into a fresh folder. Start only one provider at a time. With Podman Desktop, confirm the machine is running using <code>podman info</code>; Podman Compose is invoked through <code>uvx</code> and requires <code>uv</code>.</p>
-            <CommandList title="Start Floci with Docker Compose" commands={[dockerStart]} />
-            <CommandList title="Start Floci with Podman Desktop" commands={[podmanStart]} />
-            <p>The {provider.label} emulator listens on <code>127.0.0.1:{provider.port}</code>; the console listens on <code>127.0.0.1:4500</code>. These endpoints are local emulators, not real cloud accounts. Use only the fake credentials provided in each lab.</p>
-            {provider.id === 'aws' && <p>The guided toolbox supplies the AWS CLI and fake credentials. The manual Terraform path still requires Terraform and uses the local S3 endpoint; no AWS login is needed.</p>}
-            {provider.id === 'azure' && <p>The guided toolbox configures Floci’s local TLS certificate and Azure storage hostname routing. Use the provided toolbox path rather than a host-installed Azure CLI.</p>}
-            {provider.id === 'gcp' && <p>The guided toolbox configures the fake project <code>floci-local</code> and Pub/Sub emulator endpoint. No Google Cloud login is needed.</p>}
-            <CommandList title="Stop the Docker Compose stack after cleaning up lab resources" commands={[stopDocker]} />
-            <CommandList title="Stop the Podman stack after cleaning up lab resources" commands={[stopPodman]} />
+            <p><strong>Prerequisites:</strong> Node.js 22.12 or later, Git, and either Docker Desktop or Podman Desktop installed and running. These steps are the same on Windows, macOS, and Linux. No AWS, Azure, or Google Cloud account or CLI is required.</p>
+            <ol className="list-decimal space-y-1 pl-5">
+              <li>Install and start Docker Desktop or Podman Desktop; wait until its engine is running.</li>
+              <li>Clone the Academy repository, open its app folder, install dependencies, and start the local helper:</li>
+            </ol>
+            <CommandList title="Run the local lab helper" commands={[
+              'git clone https://github.com/nishantabanik/product-ideas.git',
+              'cd product-ideas/.000-my-learnings/001-claude-code/apps/system-design-academy',
+              'npm install',
+              'npm run lab:runner',
+            ]} />
+            <p>Keep the helper terminal open. Return to this page, choose {provider.label}, and click <strong>Connect to Lab</strong> on a pilot. The helper starts the emulator, tools, and Floci GUI automatically; you do not need to run Compose or <code>uvx</code> yourself. If Podman reports that Compose is missing, <a className="text-accent hover:underline" href="https://docs.astral.sh/uv/getting-started/installation/">install uv</a>; the helper will run Podman Compose for you.</p>
+            <p>Labs use local emulators and fake credentials only. Never enter real cloud credentials.</p>
           </div>
         </details>}
         {labs.some(lab => lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && (
