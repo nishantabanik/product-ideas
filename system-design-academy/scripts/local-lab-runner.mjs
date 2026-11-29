@@ -162,10 +162,22 @@ function corsHeaders(origin) {
   }
 }
 
+function isAllowedOrigin(origin) {
+  if (ALLOWED_ORIGINS.has(origin)) return true
+  try {
+    const parsed = new URL(origin)
+    return parsed.protocol === 'https:' &&
+      parsed.port === '' &&
+      /^[a-z0-9-]+\.system-design-academy\.pages\.dev$/.test(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
 function isLocalAcademyRequest(req) {
   const origin = req.headers.origin
   const host = req.headers.host
-  return ALLOWED_ORIGINS.has(origin) && ['localhost', `localhost:${PORT}`, '127.0.0.1', `127.0.0.1:${PORT}`].includes(host)
+  return isAllowedOrigin(origin) && ['localhost', `localhost:${PORT}`, '127.0.0.1', `127.0.0.1:${PORT}`].includes(host)
 }
 
 function allowed(req, res) {
