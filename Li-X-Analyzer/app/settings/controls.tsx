@@ -70,7 +70,7 @@ export function CopilotLogin({ connected, login }: { connected: boolean; login?:
     : <button className="btn" onClick={start} disabled={busy}>{busy ? "Starting..." : "Sign in with GitHub"}</button>;
 }
 
-export function LinkedinButtons({ connected, configured }: { connected: boolean; configured: boolean }) {
+export function LinkedinButtons({ connected, configured, readConfigured }: { connected: boolean; configured: boolean; readConfigured: boolean }) {
   const router = useRouter();
   const toast = useToast();
   async function out() {
@@ -80,7 +80,8 @@ export function LinkedinButtons({ connected, configured }: { connected: boolean;
   }
   return (
     <div className="row">
-      {configured && <a className="btn" href="/api/connect/linkedin">{connected ? "Connect again" : "Connect LinkedIn"}</a>}
+      {configured && <a className="btn" href="/api/connect/linkedin">{connected ? "Reconnect for replies" : "Connect for replies"}</a>}
+      {configured && readConfigured && <a className="btn" href="/api/connect/linkedin?mode=read">Connect for profile sync</a>}
       {connected && <button className="btn ghost" onClick={out}>Disconnect</button>}
     </div>
   );

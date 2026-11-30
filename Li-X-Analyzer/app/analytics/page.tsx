@@ -58,6 +58,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
           <h1>Analytics</h1>
           <p>{nice(range.from)} to {nice(range.to)}, {range.days.toLocaleString("en-US")} days{cov.max && scope !== "x" && range.preset !== "custom" ? `. Presets end at our latest data day, ${nice(cov.max)}.` : "."}</p>
         </div>
+        <Link href="/live" className="btn ghost">Profile sync</Link>
       </div>
 
       <RangeBar q={q as Record<string, string | undefined>} scope={scope} preset={range.preset} unit={range.unit}
@@ -224,7 +225,7 @@ function XSection({ xs, range }: { xs: Awaited<ReturnType<typeof loadX>>; range:
       )}
       {rows.length > 0 && (
         <div className="card">
-          <div className="card-h"><div><h2>X posts we track</h2><p>Posts made through Postiz plus any imported from X. Sorted by impressions.</p></div></div>
+          <div className="card-h"><div><h2>X posts we track</h2><p>Posts from profile sync, Postiz and imports. Sorted by impressions.</p></div></div>
           <TopPosts rows={rows} empty="" accent={X} />
         </div>
       )}

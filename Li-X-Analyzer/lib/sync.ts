@@ -83,7 +83,12 @@ export async function syncFromPostiz(lookbackDays = 90, force = false) {
   }])).values()];
   for (let i = 0; i < rows.length; i += 500) {
     await sql`insert into posts ${sql(rows.slice(i, i + 500), "id", "channel_id", "platform", "content", "published_at", "state", "url", "external_id", "source")}
-      on conflict (id) do update set content = excluded.content, published_at = excluded.published_at, state = excluded.state, url = excluded.url, external_id = coalesce(excluded.external_id, posts.external_id), updated_at = now()`;
+      on conflict (id) do update set
+        content = case when posts.profile_synced_at is null then excluded.content else posts.content end,
+        published_at = case when posts.profile_synced_at is null then excluded.published_at else posts.published_at end,
+        url = case when posts.profile_synced_at is null then excluded.url else posts.url end,
+        state = case when posts.profile_synced_at is null then excluded.state else posts.state end,
+        external_id = case when posts.profile_synced_at is not null then posts.external_id else coalesce(excluded.external_id, posts.external_id) end, updated_at = now()`;
   }
   result.posts = rows.length;
 
@@ -103,7 +108,12 @@ export async function syncFromPostiz(lookbackDays = 90, force = false) {
     }
   });
   if (metrics.length) {
-    await sql`update posts set impressions = v.impressions::int, likes = v.likes::int, comments = v.comments::int, shares = v.shares::int, clicks = v.clicks::int, updated_at = now()
+    await sql`update posts set
+      impressions = case when profile_synced_at is null then v.impressions::int else coalesce(posts.impressions, v.impressions::int) end,
+      likes = case when profile_synced_at is null then v.likes::int else coalesce(posts.likes, v.likes::int) end,
+      comments = case when profile_synced_at is null then v.comments::int else coalesce(posts.comments, v.comments::int) end,
+      shares = case when profile_synced_at is null then v.shares::int else coalesce(posts.shares, v.shares::int) end,
+      clicks = v.clicks::int, updated_at = now()
       from (values ${sql(metrics.map((m) => [m.id, m.impressions, m.likes, m.comments, m.shares, m.clicks] as never))}) as v(id, impressions, likes, comments, shares, clicks)
       where posts.id = v.id`;
     result.postsWithMetrics = metrics.length;

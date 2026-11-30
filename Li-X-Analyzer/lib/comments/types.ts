@@ -12,7 +12,7 @@ export type NewComment = {
   authorUrl: string | null;
   body: string;
   commentedAt: string | null;
-  source: "manual" | "paste" | "csv" | "x_api";
+  source: "manual" | "paste" | "csv" | "x_api" | "linkedin_api";
   commentUrl: string | null;
   likes: number | null;
   kind?: CommentKind; // default "comment"; "dm" is a direct message pasted in

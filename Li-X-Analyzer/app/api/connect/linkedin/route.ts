@@ -10,8 +10,10 @@ export async function GET(req: Request) {
   if (!(await isAuthed())) return NextResponse.redirect(new URL("/login", req.url));
   if (!linkedinOAuthConfigured()) return NextResponse.redirect(new URL("/settings?linkedin=notconfigured", req.url));
   const state = randomBytes(16).toString("hex");
-  const res = NextResponse.redirect(authorizeUrl(new URL(req.url).origin, state));
-  res.cookies.set("lix_li_state", state, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/connect/linkedin", maxAge: 600 });
+  const url = new URL(req.url);
+  const read = url.searchParams.get("mode") === "read";
+  const res = NextResponse.redirect(authorizeUrl(url.origin, state, read));
+  res.cookies.set("lix_li_state", `${state}.${read ? "read" : "basic"}`, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/api/connect/linkedin", maxAge: 600 });
   return res;
 }
 
