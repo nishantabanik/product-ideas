@@ -4,6 +4,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish to the public downloads repository (requires a matching v* tag)
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -53,14 +59,25 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Reject publish request from a branch
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && !startsWith(github.ref, 'refs/tags/v')
+        run: |
+          echo "::error::Release publishing requires dispatching this workflow on a v* tag. This run used $GITHUB_REF."
+          exit 1
+      - name: Explain build-only run
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish_release
+        run: |
+          echo "All platform builds passed. No release was published because this was a build-only validation run."
+          echo "To publish, dispatch on a matching v* tag and set publish_release=true."
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         with:
           path: installers
           merge-multiple: true
       - name: Upload installers to the public download repository
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           TAG: ${{ github.ref_name }}
