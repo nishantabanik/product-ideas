@@ -70,6 +70,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Require main for manual releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "::error::Manual releases must be dispatched on main."
+          exit 1
       - name: Explain build-only run
         if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
         shell: bash
