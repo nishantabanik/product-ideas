@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAuthed } from "@/lib/auth";
 import { counts, followUps, listComments, recentPosts, type Counts } from "@/lib/comments/store";
@@ -54,7 +55,7 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
     <div className="page">
       <div className="page-head">
         <div><h1>Comments</h1><p>Every comment on our posts in one inbox. Answer fast: replies in the first hour keep a post in front of people.</p></div>
-        {caps.x && <SyncX />}
+        <div className="row"><Link href="/live" className="btn ghost">Profile sync</Link>{caps.x && <SyncX />}</div>
       </div>
       {error && <div className="note"><Icon name="alert" size={18} />Database problem: {error}</div>}
 
@@ -73,13 +74,13 @@ export default async function CommentsPage({ searchParams }: { searchParams: Pro
           <Seg small label="Type" value={kind ?? "both"} options={[
             { value: "comment", label: "Comments", href: href(status, platform, "comment") }, { value: "dm", label: "Messages", href: href(status, platform, "dm") }, { value: "both", label: "Both", href: href(status, platform, "") },
           ]} />
-          <span className="hint grow">{caps.x ? "X replies are read from our X account." : "Add the X keys on the Settings page to read X replies automatically."}</span>
+          <span className="hint grow">Open a post from Profile sync to load its public conversation.</span>
         </div>
 
         {shown.length === 0 ? (
           <div className="card" style={{ textAlign: "center", padding: 40 }}>
             <h2>{status === "new" ? "Nothing waiting for a reply" : status === "followup" ? "Nothing to follow up" : "No comments here"}</h2>
-            <p className="hint" style={{ margin: "8px auto 0", maxWidth: "56ch" }}>{status === "followup" ? "Reminders we set, and people who have not written back for 3 days after our reply, show up here." : status === "new" ? "When someone comments, it shows up here. Add comments below, or check X for new replies." : "Change the filters above, or add comments below."}</p>
+            <p className="hint" style={{ margin: "8px auto 0", maxWidth: "56ch" }}>{status === "followup" ? "Reminders we set, and people who have not written back for 3 days after our reply, show up here." : status === "new" ? "Sync a post conversation, check X mentions, or add comments below." : "Change the filters above, or add comments below."}</p>
           </div>
         ) : (
           <div className="stack stagger">{shown.map((x) => <CommentCard key={x.c.id} c={x.c} caps={caps} templates={saved.length ? saved : STARTER_TEMPLATES} followUp={x.f} />)}</div>

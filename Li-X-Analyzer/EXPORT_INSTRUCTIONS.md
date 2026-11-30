@@ -209,6 +209,14 @@ Format: what it does, where, files, data, behaviour that is easy to get wrong. T
 - X numbers are weekly (12 buckets); LinkedIn numbers are daily. Anything that mixes both must say so.
 - Days are UTC days.
 
+### Direct profile sync
+
+`/live` lists saved posts with filters, account follower counts and repeat commenters. Manual profile reads use `/api/sync/linkedin` and `/api/sync/x`. Each request reads one page. The Profile sync screen can fetch the available history in order or pause after the current page. `sync_state` stores the archive cursor separately from the latest check, so refreshing the latest posts preserves the older-page progress. `posts.profile_urn` stores the LinkedIn API identity and `posts.profile_synced_at` marks direct reads. The profile store matches known platform IDs before inserting to preserve existing links and analytics.
+
+LinkedIn uses authorized member Posts, Post Statistics, Follower Statistics and Comments endpoints. Set `LINKEDIN_READ_SCOPES` to the approved permissions in the developer portal and reconnect under Settings. Account daily figures use the last 30 completed days supplied by LinkedIn. Per-post lifetime metrics stay on the post. LinkedIn's replies-only connection remains available.
+
+X uses API v2 with either `X_BEARER_TOKEN` plus `X_USERNAME` or the four existing OAuth 1.0a user keys. The profile feed covers up to 3,200 posts. `/api/sync/x/mentions` reads one page of mentions. `/api/posts/[id]/conversation` reads one page of public post interactions, with per-thread reads for LinkedIn and recent search for X. `X_FULL_ARCHIVE_SEARCH=1` enables older public X posts and replies for eligible developer apps with a bearer token. LinkedIn comment identities may be limited to member IDs. Imported and manual conversations remain available.
+
 ### 8.3 Import (LinkedIn and X exports)
 - `app/import/*`, `POST /api/import`, `lib/import-parse.ts`, `lib/import-store.ts`, `lib/read-sheet.ts`.
 - Reads every sheet of an xlsx (or a csv): a daily sheet (Date, Impressions, Engagements, optional likes, comments, shares, clicks), top posts tables, and a followers sheet (sheet name matches /follower/). LinkedIn lists at most 50 posts per top posts table and the two tables sit side by side in one sheet; they are split by column position and merged per post. Date order (month first or day first) is inferred from the values.
@@ -231,7 +239,7 @@ Format: what it does, where, files, data, behaviour that is easy to get wrong. T
 
 ### 8.6 Comments inbox
 - `app/comments/*`, `app/api/comments/*`, `lib/comments/*`.
-- Reading: X replies come from the mentions timeline of the owner's own X developer keys (OAuth 1.0a implemented in `oauth1.ts`, checked against Twitter's published signature example). Only new replies are read (`since_id` kept in `sync_state`) because X bills per tweet read. LinkedIn comments on a personal profile cannot be read by apps, so they are pasted (many at once, optionally with "smart paste" through the model), added one at a time, or uploaded from csv or xlsx.
+- Reading: X replies come from the mentions timeline of the owner's own X developer keys (OAuth 1.0a implemented in `oauth1.ts`, checked against Twitter's published signature example). Only new replies are read (`since_id` kept in `sync_state`) because X bills per tweet read. With approved member feed access, LinkedIn comments can be read per post. Comments can also be pasted (optionally with smart paste), added one at a time, or uploaded from csv or xlsx.
 - Direct messages: neither platform lets apps read them. They are pasted too (`kind = dm`), shown with a Message badge and always answered by copy and send by hand.
 - Replying: on X the app sends the reply (`POST /2/tweets`). On LinkedIn it can send through the owner's own LinkedIn app (`socialActions/{postUrn}/comments` with `parentComment`) only when LinkedIn is connected and the comment URN is known (taken from the "Copy link to comment" url). Otherwise the card offers copy and open on LinkedIn.
 - Suggested replies in three tones (`suggest.ts`, X replies cut to 280). Reply templates with `[name]` and `[post]` fill (`fill.ts`, tested). Reminders: "Remind me" sets `follow_up_at`; quiet conversations (we replied, no newer message from the same person for 3 days) are computed by `quiet.ts` (tested). A "Follow up" filter lists both.
@@ -297,6 +305,11 @@ Board and editor (`app/studio/page.tsx`, `app/studio/[id]/*`, `lib/studio/flow.t
 ### 8.15 Features page
 - `app/features/page.tsx` renders `lib/features-catalog.ts` (groups, name, what, where, link, how to enable, needs). `lib/features.test.ts` checks every link points to an existing page and every feature has enable text. This is the owner's own documentation tab (left menu, under Settings). Keeping it complete is a hard requirement.
 
+### 8.16 Appearance
+- Open Appearance in the top bar and pick a style for the whole app. The light styles are Studio (the default), Editorial and Coastal. The dark styles are Midnight, Terminal and Orchid.
+- The choice is saved in browser storage. A saved Light choice opens Studio, and a saved Dark choice opens Midnight.
+- This changes how the app looks. Platform data and publishing are unaffected.
+
 ## 9. The language model layer
 
 Entry points (`lib/llm/index.ts`): `llmAvailable()`, `llmStatus()`, `llmText(opts)` (plain text) and `llmJson(zodSchema, opts)` (validated JSON). `opts` = `{ system, user, maxTokens, model?, provider? }`. Every model feature goes through these, so a new feature never talks to a provider directly.
@@ -332,7 +345,7 @@ Writing rules that live in prompts and in code
 | Vercel Hobby | Hosting, daily crons | Cron jobs at most once a day. Function duration is limited (several routes declare `maxDuration` 60 to 300; the plan may cap it lower, if a long call times out look here first). Environment variables are read at deploy time. Preview deployments of every branch are built with the Preview variables; production builds only come from the Production Branch setting, which must be `main` |
 | GitHub Actions | 15 minute pulse | Schedules run only from the default branch and pause after 60 days without repository activity |
 | X API | Reading and sending replies | The owner's own developer app, OAuth 1.0a (four keys). Pay per use: reads are billed per tweet, so only new replies are fetched. 402 means credits ran out, 403 usually means the app lacks write permission or the access token was made before that change |
-| LinkedIn | Reply sending only | Reading comments of a personal profile is a closed permission. Replying needs our own LinkedIn app with the share permission, scopes `openid profile w_member_social`, and the comment URN (from "Copy link to comment"). Tokens expire (about 60 days), sign in again |
+| LinkedIn | Profile posts, analytics, followers, comments and reply sending | Each read feature needs approved member scopes. Replying needs our own LinkedIn app with the share permission, scopes `openid profile w_member_social`, and the comment URN (from "Copy link to comment"). Tokens expire (about 60 days), sign in again |
 | GitHub Copilot | Optional model source | Unofficial endpoints; needs an active Copilot plan |
 | Resend | Email | The free sender `onboarding@resend.dev` only delivers to the address that owns the Resend account. A verified domain is needed to send to others. Attachments are base64 |
 | Telegram | Alert messages | Needs a bot token and the chat id (message the bot first, then read `getUpdates`) |
@@ -345,7 +358,7 @@ Method in one paragraph. Start from an honest feasibility check of what the plat
 
 Phases, in the order they happened
 
-1. Feasibility. The first question was how hard it is to measure and schedule LinkedIn and X posts with Postiz as the back end. The honest answer shaped everything: Postiz can schedule and gives X numbers; LinkedIn personal analytics are not available through any open API, so LinkedIn numbers come from LinkedIn's Excel export; LinkedIn comment reading is closed. The stack was chosen for zero running cost (Next.js on Vercel, Neon Postgres, GitHub) and for the owner's skills (they deploy from the browser).
+1. Feasibility. The first question was how hard it is to measure and schedule LinkedIn and X posts with Postiz as the back end. The honest answer shaped everything: Postiz can schedule and gives X numbers; At the time, LinkedIn numbers were collected from Excel exports. The direct profile sync described above now uses authorized member API access. The stack was chosen for zero running cost (Next.js on Vercel, Neon Postgres, GitHub) and for the owner's skills (they deploy from the browser).
 2. First release: login, Postiz sync, calendar, analytics (7, 30, 90 days), compose, bulk file scheduling. The owner shared screenshots of Postiz as the target for the calendar and the X analytics. Early visual direction was colourful, then changed on the owner's request to a calmer dark slate theme with two accent colours (blue for LinkedIn, orange for X).
 3. Reality check by the owner: the app felt slow, "not dynamic", and the LinkedIn import read only 50 posts from a 1.5 year export. Response: a performance pass (batch inserts, parallel queries, region next to the database, loading skeletons, shared schema promise), a rewrite of the importer to read daily history and both top post tables (see 8.3), idempotent upserts, any range (days to years), and a redesign of the interface with a sidebar shell.
 4. The Advisory: the owner asked for a daily, automatic review of every post that explains why, lists best practices and things to avoid and tells what is missing. Design choice: a deterministic rules engine first (works with no model, reproducible, testable), optional model notes on top.
@@ -515,7 +528,8 @@ How to add a model provider: implement chat in `lib/llm/`, extend `llmStatus` an
 ## 17. Known limits and risks
 
 - Real service behaviour is unverified. Treat the first live use of each integration as a test and ask the owner for exact error text.
-- LinkedIn: no personal analytics through Postiz, no comment reading, no DMs, no profile viewers. Everything LinkedIn comes from exports and pasting.
+- LinkedIn: direct profile sync needs approved member scopes. LinkedIn exports and pasting are available for history or gaps. Private messages are handled by manual capture. Without approval there is no keyless way to list our posts: profile pages need login and DuckDuckGo search discovery is captcha-blocked, so "Sync latest posts" returns a clear 409 and we paste post URLs instead. Keyless LinkedIn posts store impressions as empty, never an estimate.
+- X keyless sync (`lib/posts/live-sync.ts`): post IDs come from status links on the logged-out profile (HTML or markdown via r.jina.ai), and text, date, likes and replies from `cdn.syndication.twimg.com`. Logged-out X shows only the latest handful of posts, and views are only filled when X renders them, so daily runs or the X API are needed for full history and impressions.
 - X: weekly account totals only (12 weeks), reads cost money, DMs are not read.
 - Postiz: a scheduled post cannot be changed from this app.
 - First hour numbers, growth curves and alerts need frequent checks and only exist for X posts.

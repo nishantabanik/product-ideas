@@ -24,7 +24,7 @@ export async function resolvePost(platform: Platform, ref: string | null | undef
 }
 
 /** Saves comments we have not seen before. Comments are matched by the platform's id when there is one, else by author and text. */
-export async function addComments(list: NewComment[]): Promise<{ added: number; skipped: number }> {
+export async function addComments(list: NewComment[], attachKnownPosts = false): Promise<{ added: number; skipped: number }> {
   if (!list.length) return { added: 0, skipped: 0 };
   await ensureSchema();
   const unique = [...new Map(list.map((c) => [commentId(c), c])).entries()];
@@ -37,6 +37,13 @@ export async function addComments(list: NewComment[]): Promise<{ added: number; 
     const done = await db()<{ id: string }[]>`insert into comments ${db()(rows, "id", "platform", "post_id", "post_ref", "external_id", "author_name", "author_handle", "author_url", "body", "commented_at", "source", "comment_url", "likes", "kind")}
       on conflict do nothing returning id`;
     added += done.length;
+    if (attachKnownPosts) {
+      const links = rows.filter((row) => row.post_id !== null && row.external_id !== null);
+      if (links.length) await db()`
+        update comments c set post_id = v.post_id, post_ref = coalesce(v.post_ref, c.post_ref)
+        from jsonb_to_recordset(${JSON.stringify(links)}::jsonb) as v(platform text, external_id text, post_id text, post_ref text)
+        where c.platform = v.platform and c.external_id = v.external_id and c.post_id is null`;
+    }
   }
   return { added, skipped: unique.length - added };
 }
@@ -58,7 +65,7 @@ const map = (r: Db): CommentRow => ({
 const SELECT = `c.id, c.platform, c.post_id, c.post_ref, c.external_id, c.author_name, c.author_handle, c.author_url, c.body, c.commented_at, c.source, c.status,
   c.comment_url, c.likes, c.reply_text, c.replied_at, c.reply_via, c.created_at, p.content as post_content, p.url as post_url, c.kind, c.follow_up_at`;
 
-export async function listComments(o: { status?: CommentStatus | "all"; platform?: Platform; kind?: CommentKind; postId?: string; limit?: number } = {}): Promise<CommentRow[]> {
+export async function listComments(o: { status?: CommentStatus | "all"; platform?: Platform; kind?: CommentKind; postId?: string; limit?: number; offset?: number } = {}): Promise<CommentRow[]> {
   await ensureSchema();
   const status = o.status && o.status !== "all" ? o.status : null;
   const rows = await db()<Db[]>`
@@ -66,7 +73,7 @@ export async function listComments(o: { status?: CommentStatus | "all"; platform
     where (${status}::text is null or c.status = ${status}) and (${o.platform ?? null}::text is null or c.platform = ${o.platform ?? null})
       and (${o.kind ?? null}::text is null or c.kind = ${o.kind ?? null})
       and (${o.postId ?? null}::text is null or c.post_id = ${o.postId ?? null})
-    order by coalesce(c.commented_at, c.created_at) desc limit ${o.limit ?? 200}`;
+    order by coalesce(c.commented_at, c.created_at) desc, c.id limit ${o.limit ?? 200} offset ${o.offset ?? 0}`;
   return rows.map(map);
 }
 
