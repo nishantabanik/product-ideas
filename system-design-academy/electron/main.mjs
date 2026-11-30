@@ -1,5 +1,4 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { autoUpdater } from 'electron-updater'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -81,34 +80,35 @@ async function checkForMacUpdate() {
   }
 }
 
-function checkForWindowsOrLinuxUpdate() {
+async function checkForWindowsOrLinuxUpdate() {
+  const { default: updater } = await import('electron-updater')
+  const { autoUpdater } = updater
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.on('error', (error) => console.warn('App update check failed:', error.message))
-  autoUpdater.on('update-available', async (info) => {
-    const result = await dialog.showMessageBox({
-      type: 'info',
-      title: 'System Design Academy update available',
-      message: `Version ${info.version} is available.`,
-      detail: 'Download and install it now? The app will ask before restarting.',
-      buttons: ['Download update', 'Later'],
-      defaultId: 0,
-      cancelId: 1,
-    })
-    if (result.response === 0) await autoUpdater.downloadUpdate()
+  const update = await autoUpdater.checkForUpdates()
+  if (!update?.isUpdateAvailable) return
+  const { version } = update.updateInfo
+  const download = await dialog.showMessageBox({
+    type: 'info',
+    title: 'System Design Academy update available',
+    message: `Version ${version} is available.`,
+    detail: 'Download and install it now? The app will ask before restarting.',
+    buttons: ['Download update', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
   })
-  autoUpdater.on('update-downloaded', async (info) => {
-    const result = await dialog.showMessageBox({
-      type: 'info',
-      title: 'Update ready to install',
-      message: `Version ${info.version} has been downloaded.`,
-      buttons: ['Restart & Install', 'Later'],
-      defaultId: 0,
-      cancelId: 1,
-    })
-    if (result.response === 0) autoUpdater.quitAndInstall()
+  if (download.response !== 0) return
+  await autoUpdater.downloadUpdate()
+  const install = await dialog.showMessageBox({
+    type: 'info',
+    title: 'Update ready to install',
+    message: `Version ${version} has been downloaded.`,
+    buttons: ['Restart & Install', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
   })
-  void autoUpdater.checkForUpdates().catch((error) => console.warn('App update check failed:', error.message))
+  if (install.response === 0) autoUpdater.quitAndInstall()
 }
 
 app.whenReady().then(async () => {
@@ -117,7 +117,9 @@ app.whenReady().then(async () => {
   await createWindow()
   if (app.isPackaged) {
     if (process.platform === 'darwin') void checkForMacUpdate()
-    else checkForWindowsOrLinuxUpdate()
+    else if (process.platform === 'win32' || process.env.APPIMAGE) {
+      void checkForWindowsOrLinuxUpdate().catch((error) => console.warn('App update failed:', error.message))
+    }
   }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow() })
 })

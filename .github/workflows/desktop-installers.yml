@@ -22,10 +22,18 @@ jobs:
         include:
           - os: macos-latest
             args: --mac dmg --arm64 --x64
+            files: system-design-academy/release/*.dmg
           - os: windows-latest
             args: --win nsis --x64
+            files: |
+              system-design-academy/release/*.exe
+              system-design-academy/release/*.exe.blockmap
+              system-design-academy/release/latest.yml
           - os: ubuntu-latest
             args: --linux AppImage --x64
+            files: |
+              system-design-academy/release/*.AppImage
+              system-design-academy/release/latest-linux.yml
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -53,7 +61,33 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$(node -p "require('./package.json').version")" = "${RELEASE_TAG#v}"
       - run: npm run build
-      - run: npx electron-builder ${{ matrix.args }}
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Verify installer and updater files
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cd release
+          case "$RUNNER_OS" in
+            macOS)
+              test -s "System Design Academy-$version.dmg"
+              test -s "System Design Academy-$version-arm64.dmg"
+              exit
+              ;;
+            Windows)
+              installer="System.Design.Academy.Setup.$version.exe"
+              metadata=latest.yml
+              test -s "$installer.blockmap"
+              test -s win-unpacked/resources/app-update.yml
+              ;;
+            Linux)
+              installer="System.Design.Academy-$version.AppImage"
+              metadata=latest-linux.yml
+              test -s linux-unpacked/resources/app-update.yml
+              ;;
+          esac
+          test -s "$installer"
+          grep -Fx "version: $version" "$metadata"
+          grep -Fx "  - url: $installer" "$metadata"
       - name: Verify no secret files were packaged
         shell: bash
         run: |
@@ -63,7 +97,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
-          path: system-design-academy/release/*
+          path: ${{ matrix.files }}
           if-no-files-found: error
 
   publish:
@@ -94,16 +128,18 @@ jobs:
           TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
         run: |
           files=()
-          for file in installers/*; do
-            [[ -f "$file" ]] && files+=("$file")
+          version=${TAG#v}
+          for file in "System Design Academy-$version.dmg" \
+            "System Design Academy-$version-arm64.dmg" \
+            "System.Design.Academy.Setup.$version.exe" \
+            "System.Design.Academy.Setup.$version.exe.blockmap" \
+            "System.Design.Academy-$version.AppImage" latest.yml latest-linux.yml; do
+            if [[ ! -s "installers/$file" || ! -f "installers/$file" ]]; then
+              echo "::error::Missing release asset: $file"
+              exit 1
+            fi
+            files+=("installers/$file")
           done
-          if ((${#files[@]} == 0)); then
-            echo "::error::No release files were downloaded."
-            exit 1
-          fi
-          if ! gh release view "$TAG" --repo nishantabanik/system-design-academy >/dev/null 2>&1; then
-            gh release create "$TAG" --repo nishantabanik/system-design-academy \
-              --title "System Design Academy $TAG" \
-              --notes "Desktop installers and update metadata for version ${TAG#v}."
-          fi
-          gh release upload "$TAG" "${files[@]}" --repo nishantabanik/system-design-academy --clobber
+          gh release create "$TAG" "${files[@]}" --repo nishantabanik/system-design-academy \
+            --title "System Design Academy $TAG" \
+            --notes "Desktop installers and update metadata for version $version."

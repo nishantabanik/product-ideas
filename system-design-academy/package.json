@@ -1,7 +1,7 @@
 {
   "name": "system-design-academy",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -54,8 +54,12 @@
     "win": {
       "target": "nsis"
     },
+    "nsis": {
+      "artifactName": "System.Design.Academy.Setup.${version}.${ext}"
+    },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "artifactName": "System.Design.Academy-${version}.${ext}"
     },
     "publish": [
       {
