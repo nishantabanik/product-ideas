@@ -81,6 +81,8 @@ alter table daily_metrics add column if not exists comments integer;
 alter table daily_metrics add column if not exists shares integer;
 alter table daily_metrics add column if not exists clicks integer;
 alter table posts add column if not exists external_id text;
+alter table posts add column if not exists profile_urn text;
+alter table posts add column if not exists profile_synced_at timestamptz;
 create index if not exists posts_external on posts (platform, external_id);
 update posts set external_id = coalesce(substring(url from '/status/(\\d+)'), substring(url from 'urn:li:(?:activity|share|ugcPost):(\\d+)')) where external_id is null and url is not null;
 create table if not exists connections (

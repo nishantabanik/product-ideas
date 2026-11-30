@@ -79,18 +79,18 @@ export default async function Overview() {
         </div>
 
         <div className="stack stagger">
-          <div className="grid g-4">
-            <div className="card kpi hover"><div className="l"><i className="dotc" style={{ background: LI }} />LinkedIn impressions, 30 days</div>
+          <div className="kpi-strip stagger">
+            <div className="kpi-cell"><div className="l"><i className="dotc" style={{ background: LI }} />LinkedIn impressions · 30d</div>
               <div className="v"><CountUp value={impr} /></div>{cov.days ? <Delta cur={impr} prev={hasPrev ? imprP : null} /> : <span className="s">Import an export to start</span>}</div>
-            <div className="card kpi hover"><div className="l"><i className="dotc" style={{ background: LI }} />LinkedIn engagement rate</div>
+            <div className="kpi-cell"><div className="l"><i className="dotc" style={{ background: LI }} />LinkedIn engagement rate</div>
               <div className="v"><CountUp value={rate === null ? 0 : rate * 100} decimals={2} suffix="%" /></div>{cov.days ? <Delta cur={rate} prev={hasPrev ? rateP : null} pts /> : null}</div>
-            <div className="card kpi hover"><div className="l"><i className="dotc" style={{ background: X }} />X impressions, 4 weeks</div>
+            <div className="kpi-cell"><div className="l"><i className="dotc" style={{ background: X }} />X impressions · 4 weeks</div>
               <div className="v"><CountUp value={x4.impressions} /></div>{hasX ? <Delta cur={x4.impressions} prev={x4p.impressions || null} /> : <span className="s">Sync to load</span>}</div>
-            <div className="card kpi hover"><div className="l"><Icon name="clock" size={14} />Scheduled, next 14 days</div>
+            <div className="kpi-cell"><div className="l"><Icon name="clock" size={13} />Scheduled · next 14 days</div>
               <div className="v"><CountUp value={soon?.length ?? 0} /></div><span className="s">{soon === null ? "Postiz not reachable" : "posts waiting to go out"}</span></div>
           </div>
 
-          <div className="card hover" style={{ background: "linear-gradient(135deg, rgba(57,135,229,.12), transparent 55%), var(--surface)" }}>
+          <div className="card hover overview-advisory">
             <div className="card-h">
               <div className="row"><Icon name="bulb" size={18} /><div><h2>Today&apos;s advisory</h2><p>{adv ? adv.advisory.headline : "A daily review of every post, with what to fix and what to do more of."}</p></div></div>
               <Link href="/advisory" className="btn ghost sm">Open advisory<Icon name="right" size={15} /></Link>

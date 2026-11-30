@@ -22,6 +22,7 @@ The same list is inside the app, on the Features page (left menu), with a link t
 
 | Area | Feature | Where |
 | --- | --- | --- |
+| Measure | Sync profile posts, metrics, follower counts, mentions and post conversations | Profile sync |
 | Measure | Overview of both platforms | Overview |
 | Measure | Analytics for any range, comparison with the previous period, likes, comments and reposts | Analytics |
 | Measure | LinkedIn and X side by side, top posts table, post detail page | Analytics |
@@ -58,6 +59,7 @@ The same list is inside the app, on the Features page (left menu), with a link t
 | Engage | Alerts when a post takes off or starts slowly | Alerts |
 | Set up | Model gateway (URL, key, model dropdown), GitHub Copilot sign in | Settings |
 | Set up | X and LinkedIn connections with test buttons | Settings |
+| Set up | Appearance: six app-wide styles saved in this browser. Light styles: Studio (default), Editorial, Coastal. Dark styles: Midnight, Terminal, Orchid. | Top bar, Appearance |
 | Set up | Side advisor: chat on every page, answers for that page and runs the fix when it can (sync, X replies, Advisory) | Bottom right corner, every page |
 | Automatic | Daily Postiz sync (06:00 UTC) and daily Advisory (06:20 UTC) | Runs by itself |
 
@@ -100,8 +102,9 @@ Without the optional ones the app still measures, schedules, checks drafts and s
 | `CRON_SECRET` | Long random string. Protects the daily jobs |
 | `RESEND_API_KEY`, `NOTIFY_EMAIL_TO`, `NOTIFY_EMAIL_FROM` | optional | Email for reports and alerts (Resend free plan). The from address is optional |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional | Telegram messages for alerts |
-| `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | Optional. X replies |
-| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `APP_URL` | Optional. LinkedIn replies |
+| `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` | Optional. X profile reads and sending replies |
+| `X_BEARER_TOKEN`, `X_USERNAME`, `X_FULL_ARCHIVE_SEARCH` | Optional. X profile reads, with full-archive conversation search when enabled |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `APP_URL`, `LINKEDIN_READ_SCOPES` | Optional. LinkedIn OAuth and approved profile access |
 | `GATEWAY_API_URL`, `GATEWAY_API_KEY`, `GATEWAY_MODEL` | Optional. Same as typing them on the Settings page, which is easier |
 
 Make long random strings with `openssl rand -hex 32`.
@@ -120,6 +123,14 @@ Vercel's free plan runs a job once a day. To watch fresh posts every 15 minutes 
 A model gateway running on our own computer (localhost) cannot be reached from Vercel. Use a public https address, for example a Cloudflare tunnel.
 
 ## Using the main parts
+
+### Profile sync
+
+1. For X, add `X_BEARER_TOKEN` and `X_USERNAME`, or add the four owner user keys. Use a token from the [X Developer Console](https://developer.x.com/). Enable API credits there. Use `X_FULL_ARCHIVE_SEARCH=1` with the app bearer token to search older public posts and replies. The regular X timeline covers up to 3,200 recent posts and recent reply search covers seven days.
+2. For LinkedIn, set the client ID and secret and register the exact callback URL shown in Settings. In `LINKEDIN_READ_SCOPES`, list the scopes approved in the [LinkedIn developer portal](https://www.linkedin.com/developers/apps). Enable `r_member_social` for posts, `r_member_postAnalytics` for metrics, `r_member_social_feed` for public comments, and `r_member_profileAnalytics` for followers. Choose **Connect for profile sync** in Settings to grant those scopes. LinkedIn may restrict access to individual scopes.
+3. Open **Profile sync** and choose **Sync latest posts**. Use **Sync older posts** to fetch the available history. Use **Pause after this page** to stop and continue later. Search or sort saved posts, open a post to load public replies, and use **Sync X mentions** for account mentions. Use Import data for supported historical exports.
+
+LinkedIn account charts use the last 30 completed days returned by the official API and any imported data. Follower snapshots are taken on profile sync. X profile sync shows metrics for individual posts and follower totals. X account-wide time series in Analytics still use the existing Postiz integration. API access controls the fields and history available. Saved conversations include public comments, replies and mentions.
 
 ### Studio and Queue
 
@@ -157,7 +168,7 @@ A sample is at `/bulk-template.csv`. Rows with a past date, a missing field, an 
 ## Known limits
 
 - Postiz only knows posts published through Postiz. Posts written directly on LinkedIn or X come in through Import data, and X also as account totals.
-- LinkedIn comments cannot be read automatically (a closed permission for personal profiles).
+- LinkedIn public comments can be pulled from a synced post with approved member feed access. Manual capture is available from Comments.
 - The Postiz public API allows about 90 requests per hour, so lists are cached for a short time.
 - The Copilot sign in is not an official integration.
 - Platforms do not publish their ranking rules. The playbook is a set of hypotheses, and our own numbers decide.

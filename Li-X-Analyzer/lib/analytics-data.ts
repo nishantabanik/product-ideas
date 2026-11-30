@@ -36,9 +36,12 @@ export async function topPosts(platform: string, from: string, to: string, limit
   await ensureSchema();
   return db()<TopPost[]>`
     select id, platform, content, url, published_at, impressions, engagements, likes, comments, shares, clicks
-    from posts
-    where platform = ${platform} and state = 'PUBLISHED' and published_at is not null
-      and (published_at at time zone 'UTC')::date between ${from}::date and ${to}::date
+    from (
+      select distinct on (coalesce(external_id, id)) * from posts
+      where platform = ${platform} and state = 'PUBLISHED' and published_at is not null
+        and (published_at at time zone 'UTC')::date between ${from}::date and ${to}::date
+      order by coalesce(external_id, id), profile_synced_at desc nulls last, (impressions is not null) desc, id
+    ) canonical
     order by coalesce(impressions, 0) desc, coalesce(engagements, 0) desc
     limit ${limit}`;
 }
@@ -46,7 +49,7 @@ export async function topPosts(platform: string, from: string, to: string, limit
 export async function postTotals(platform: string) {
   await ensureSchema();
   const [r] = await db()<{ posts: number; first: string | null; last: string | null }[]>`
-    select count(*)::int as posts, to_char(min(published_at), 'YYYY-MM-DD') as first, to_char(max(published_at), 'YYYY-MM-DD') as last
+    select count(distinct coalesce(external_id, id))::int as posts, to_char(min(published_at), 'YYYY-MM-DD') as first, to_char(max(published_at), 'YYYY-MM-DD') as last
     from posts where platform = ${platform} and state = 'PUBLISHED'`;
   return r ?? { posts: 0, first: null, last: null };
 }
