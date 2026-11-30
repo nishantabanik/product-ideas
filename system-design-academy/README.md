@@ -16,7 +16,7 @@ npm run build    # static build in dist/
 
 The Electron release workflow runs for `v*` tags in the private source repository. For each release, bump `package.json` and the lockfile to the same version as the tag (for example, `0.0.2` and `v0.0.2`), merge the change to `main`, then push the tag. GitHub Actions builds the Windows, macOS, and Linux installers and publishes their updater metadata to the public downloads repository.
 
-Packaged Windows and Linux apps check for updates at launch, offer to download an available update, then offer **Restart & Install** when ready. Unsigned macOS apps show an update notice and open the release page; users must install the new DMG manually. Users on the original `v0.0.0` installers must manually install the first updater-enabled release because those builds do not contain update-checking code.
+Packaged Windows and Linux apps check for updates at launch, offer to download an available update, then offer **Restart & Install** when ready. The Windows `latest.yml` and `.exe.blockmap` and Linux `latest-linux.yml` support these updates; users only download the installer. Unsigned macOS apps show an update notice and open the release page for manual DMG installation. Users on `v0.0.0` or `v0.0.1` must install `v0.0.2` manually.
 
 ## Deploy
 
