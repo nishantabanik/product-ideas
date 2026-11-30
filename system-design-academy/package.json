@@ -1,7 +1,7 @@
 {
   "name": "system-design-academy",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.1",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -57,7 +57,12 @@
     "linux": {
       "target": "AppImage"
     },
-    "publish": null
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/nishantabanik/system-design-academy/releases/latest/download"
+      }
+    ]
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
@@ -72,6 +77,7 @@
     "@xterm/xterm": "^6.0.0",
     "@xyflow/react": "^13.0.3",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "gifenc": "^1.0.3",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",

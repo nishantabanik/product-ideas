@@ -1,8 +1,10 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isNewerVersion } from './update-version.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = app.isPackaged ? process.resourcesPath : path.resolve(here, '..')
@@ -10,6 +12,8 @@ const distDir = app.isPackaged ? path.join(appRoot, 'app-dist') : path.join(appR
 const labDir = app.isPackaged ? path.join(appRoot, 'labs', 'local-cloud') : path.join(appRoot, 'public', 'labs', 'local-cloud')
 const UI_PORT = 47822
 const UI_ORIGIN = `http://127.0.0.1:${UI_PORT}`
+const RELEASES_API = 'https://api.github.com/repos/nishantabanik/system-design-academy/releases/latest'
+const RELEASES_PAGE = 'https://github.com/nishantabanik/system-design-academy/releases/latest'
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 
@@ -52,10 +56,69 @@ async function createWindow() {
   await win.loadURL(`${UI_ORIGIN}/labs/local-cloud`)
 }
 
+async function checkForMacUpdate() {
+  try {
+    const response = await fetch(RELEASES_API, {
+      headers: { accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return
+    const release = await response.json()
+    const version = release.tag_name
+    if (!isNewerVersion(version, app.getVersion())) return
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'System Design Academy update available',
+      message: `Version ${version.slice(1)} is available.`,
+      detail: 'Download the new DMG and install it to update. macOS builds are currently unsigned.',
+      buttons: ['Download update', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    if (result.response === 0) await shell.openExternal(RELEASES_PAGE)
+  } catch (error) {
+    console.warn('Could not check for macOS app updates:', error.message)
+  }
+}
+
+function checkForWindowsOrLinuxUpdate() {
+  autoUpdater.autoDownload = false
+  autoUpdater.autoInstallOnAppQuit = false
+  autoUpdater.on('error', (error) => console.warn('App update check failed:', error.message))
+  autoUpdater.on('update-available', async (info) => {
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'System Design Academy update available',
+      message: `Version ${info.version} is available.`,
+      detail: 'Download and install it now? The app will ask before restarting.',
+      buttons: ['Download update', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    if (result.response === 0) await autoUpdater.downloadUpdate()
+  })
+  autoUpdater.on('update-downloaded', async (info) => {
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Update ready to install',
+      message: `Version ${info.version} has been downloaded.`,
+      buttons: ['Restart & Install', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    if (result.response === 0) autoUpdater.quitAndInstall()
+  })
+  void autoUpdater.checkForUpdates().catch((error) => console.warn('App update check failed:', error.message))
+}
+
 app.whenReady().then(async () => {
   await serveUi()
   await startLabHelper()
   await createWindow()
+  if (app.isPackaged) {
+    if (process.platform === 'darwin') void checkForMacUpdate()
+    else checkForWindowsOrLinuxUpdate()
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow() })
 })
 
