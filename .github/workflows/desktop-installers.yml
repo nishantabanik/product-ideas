@@ -4,6 +4,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional version tag to publish (for example v0.0.1); leave empty for build-only validation
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,7 +42,16 @@ jobs:
       - run: npm ci
       - name: Verify tag matches app version
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         run: test "$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME#v}"
+      - name: Verify requested manual release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(node -p "require('./package.json').version")" = "${RELEASE_TAG#v}"
       - run: npm run build
       - run: npx electron-builder ${{ matrix.args }}
       - name: Verify no secret files were packaged
@@ -53,17 +68,30 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Require main for manual releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "::error::Manual releases must be dispatched on main."
+          exit 1
+      - name: Explain build-only run
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
+        shell: bash
+        run: |
+          echo "All platform builds passed. No release was published because this was a build-only validation run."
+          echo "To publish manually, dispatch on main and provide the matching release_tag (vMAJOR.MINOR.PATCH)."
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         with:
           path: installers
           merge-multiple: true
       - name: Upload installers to the public download repository
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
         run: |
           if ! gh release view "$TAG" --repo nishantabanik/system-design-academy >/dev/null 2>&1; then
             gh release create "$TAG" --repo nishantabanik/system-design-academy \
