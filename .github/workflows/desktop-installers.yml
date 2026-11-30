@@ -16,13 +16,10 @@ jobs:
         include:
           - os: macos-latest
             args: --mac dmg --arm64 --x64
-            files: release/*.dmg
           - os: windows-latest
             args: --win nsis --x64
-            files: release/*.exe
           - os: ubuntu-latest
             args: --linux AppImage --x64
-            files: release/*.AppImage
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -37,6 +34,9 @@ jobs:
           cache: npm
           cache-dependency-path: system-design-academy/package-lock.json
       - run: npm ci
+      - name: Verify tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME#v}"
       - run: npm run build
       - run: npx electron-builder ${{ matrix.args }}
       - name: Verify no secret files were packaged
@@ -48,9 +48,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
-          path: |
-            system-design-academy/${{ matrix.files }}
-            !system-design-academy/release/**/*.blockmap
+          path: system-design-academy/release/*
           if-no-files-found: error
 
   publish:
@@ -67,4 +65,9 @@ jobs:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
+          if ! gh release view "$TAG" --repo nishantabanik/system-design-academy >/dev/null 2>&1; then
+            gh release create "$TAG" --repo nishantabanik/system-design-academy \
+              --title "System Design Academy $TAG" \
+              --notes "Desktop installers and update metadata for version ${TAG#v}."
+          fi
           gh release upload "$TAG" installers/* --repo nishantabanik/system-design-academy --clobber

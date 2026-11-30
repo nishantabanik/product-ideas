@@ -11,3 +11,4 @@ Protect credentials, user data, auth boundaries, AI/agent input surfaces, and Gi
 | Feature | Status | Link |
 |---|---|---|
 | `platform-expansion` | Active (M1) | [platform-expansion.md](./platform-expansion.md) |
+| `electron-auto-updates` | Reviewed; release CI pending | [electron-auto-updates.md](./electron-auto-updates.md) |
