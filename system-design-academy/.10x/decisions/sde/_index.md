@@ -11,3 +11,4 @@ Implement clean, tested, minimal-change production code following established Ty
 | Feature | Status | Link |
 |---|---|---|
 | `platform-expansion` | Active (M1) | [platform-expansion.md](./platform-expansion.md) |
+| `electron-auto-updates` | Implemented; CI pending | [electron-auto-updates.md](./electron-auto-updates.md) |

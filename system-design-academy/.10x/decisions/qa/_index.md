@@ -11,3 +11,4 @@ Enforce automated regression gates, schema/reference validation, and requirement
 | Feature | Status | Link |
 |---|---|---|
 | `platform-expansion` | Active (M1) | [platform-expansion.md](./platform-expansion.md) |
+| `electron-auto-updates` | Local tests passed; platform CI pending | [electron-auto-updates.md](./electron-auto-updates.md) |
