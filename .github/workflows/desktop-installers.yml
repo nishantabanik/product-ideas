@@ -87,15 +87,23 @@ jobs:
         with:
           path: installers
           merge-multiple: true
-      - name: Upload installers to the public download repository
+      - name: Upload release files to the public download repository
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         env:
           GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
         run: |
+          files=()
+          for file in installers/*; do
+            [[ -f "$file" ]] && files+=("$file")
+          done
+          if ((${#files[@]} == 0)); then
+            echo "::error::No release files were downloaded."
+            exit 1
+          fi
           if ! gh release view "$TAG" --repo nishantabanik/system-design-academy >/dev/null 2>&1; then
             gh release create "$TAG" --repo nishantabanik/system-design-academy \
               --title "System Design Academy $TAG" \
               --notes "Desktop installers and update metadata for version ${TAG#v}."
           fi
-          gh release upload "$TAG" installers/* --repo nishantabanik/system-design-academy --clobber
+          gh release upload "$TAG" "${files[@]}" --repo nishantabanik/system-design-academy --clobber
