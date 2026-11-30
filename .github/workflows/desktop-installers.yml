@@ -42,6 +42,7 @@ jobs:
       - run: npm ci
       - name: Verify tag matches app version
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         run: test "$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME#v}"
       - run: npm run build
       - run: npx electron-builder ${{ matrix.args }}
@@ -63,11 +64,13 @@ jobs:
     steps:
       - name: Reject publish request from a branch
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release && !startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         run: |
           echo "::error::Release publishing requires dispatching this workflow on a v* tag. This run used $GITHUB_REF."
           exit 1
       - name: Explain build-only run
         if: github.event_name == 'workflow_dispatch' && !inputs.publish_release
+        shell: bash
         run: |
           echo "All platform builds passed. No release was published because this was a build-only validation run."
           echo "To publish, dispatch on a matching v* tag and set publish_release=true."
