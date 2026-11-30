@@ -29,3 +29,9 @@
 - Catalog test: 90 unique IDs, 30 per provider, every Terraform link points to a real public file. Focused Academy route suite: 61 passed. Browser preview showed first and 30th exercise under each provider.
 - `vite build` passes. `npm run build` remains blocked by pre-existing unrelated type errors in `src/content/cloud-providers.ts`, `src/pages/AdrWriter.tsx`, `src/pages/CloudProviders.tsx`, API adapters and server files; no local-lab errors are listed.
 - All exercises other than the original AWS S3 lab are visibly marked Draft. No production deployment was run, and no container services remain running.
+# Electron auto-updates (2026-11-30)
+
+- Phase: Design complete; implementation in progress.
+- Approved behavior: Windows/Linux in-app download and restart/install; unsigned macOS update notice with manual release download.
+- ADR: [ADR-005](adrs/005-electron-desktop-updates.md).
+- First updater-enabled release requires a manual install for users currently on v0.0.0.
