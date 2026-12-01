@@ -192,15 +192,28 @@ provider "google" {
   },
 }
 
-const dynamicLabs = new Map()
 const providerRuntime = {
   aws: { service: 'aws-toolbox', profile: 'aws-tools', port: 4566 },
   azure: { service: 'azure-toolbox', profile: 'azure-tools', port: 4577 },
   gcp: { service: 'gcp-toolbox', profile: 'gcp-tools', port: 4588 },
 }
-const labFor = id => labs[id] ?? dynamicLabs.get(id)
+function resolveLab(labId, definition) {
+  if (typeof labId !== 'string' || !/^[a-z0-9-]{3,80}$/.test(labId)) return
+  if (Object.hasOwn(labs, labId)) return labs[labId]
+  if (!definition || !Object.hasOwn(providerRuntime, definition.provider) ||
+    typeof definition.title !== 'string' || definition.title.length > 200 ||
+    typeof definition.challenge !== 'string' || definition.challenge.length > 2_000 ||
+    typeof definition.starterFile !== 'string' || !definition.starterFile.trim() ||
+    definition.starterFile.length > 1_000_000) return
+
+  // Catalog slugs need not contain the provider name.
+  const { provider, title, challenge, starterFile } = definition
+  return { ...providerRuntime[provider], provider, title, challenge, starterFile, providerFile: '', files: ['main.tf'] }
+}
+const labFor = session => resolveLab(session.labId, session.labDefinition)
 
 const sessions = new Map()
+let starting = false
 async function saveSessions() {
   await mkdir(SESSION_STATE_DIR, { recursive: true, mode: 0o700 })
   const temp = `${SESSION_STATE_FILE}.${process.pid}.tmp`
@@ -216,25 +229,11 @@ async function restoreSessions() {
   }
   if (!Array.isArray(stored)) return
   for (const item of stored) {
-    if (item?.labDefinition && /^[a-z0-9-]{3,80}$/.test(item.labId) &&
-      providerRuntime[item.labDefinition.provider] &&
-      item.labDefinition.provider === item.labId.split('-')[0] &&
-      typeof item.labDefinition.title === 'string' &&
-      typeof item.labDefinition.challenge === 'string' &&
-      typeof item.labDefinition.starterFile === 'string' &&
-      item.labDefinition.starterFile.length <= 1_000_000) {
-      dynamicLabs.set(item.labId, {
-        ...providerRuntime[item.labDefinition.provider],
-        ...item.labDefinition,
-        providerFile: '',
-        files: ['main.tf'],
-      })
-    }
-    const lab = item && labFor(item.labId)
+    const lab = item && labFor(item)
     if (!item || !/^[a-f0-9-]{36}$/.test(item.id) || !lab ||
       item.project !== `sda-${lab.provider}-${item.id.slice(0, 8)}` ||
       item.workspace !== path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', item.id) ||
-      !/^[a-f0-9]{64}$/.test(item.token)) continue
+      !/^[a-f0-9]{64}$/.test(item.token) || sessions.has(item.id)) continue
     sessions.set(item.id, item)
   }
 }
@@ -366,7 +365,7 @@ async function authEnv() {
 }
 
 function composeArgs(session, args) {
-  const lab = labFor(session.labId)
+  const lab = labFor(session)
   return [
     ...compose.prefix,
     '-f', path.join(LAB_DIR, 'compose.yaml'),
@@ -409,7 +408,7 @@ async function waitForConsole(provider) {
 }
 
 async function waitForToolbox(session, timeout = 90_000) {
-  const { service } = labFor(session.labId)
+  const { service } = labFor(session)
   const deadline = Date.now() + timeout
   let lastOutput = ''
   while (Date.now() < deadline) {
@@ -418,40 +417,26 @@ async function waitForToolbox(session, timeout = 90_000) {
     lastOutput = result.output
     await new Promise(resolve => setTimeout(resolve, 1_000))
   }
-  throw new Error(`The ${labFor(session.labId).title} command toolbox did not become ready. ${lastOutput.trim()}`)
+  throw new Error(`The ${labFor(session).title} command toolbox did not become ready. ${lastOutput.trim()}`)
 }
 
 async function toolboxReady(session) {
-  const { service } = labFor(session.labId)
+  const { service } = labFor(session)
   return (await runCompose(session, ['exec', '-T', service, '/bin/sh', '-c', 'true'], 10_000)).code === 0
 }
 
 async function startSession(labId, definition) {
-  let lab = labFor(labId)
-  if (!lab && definition && /^[a-z0-9-]{3,80}$/.test(labId)) {
-    const runtime = providerRuntime[definition.provider]
-    if (!runtime || labId.split('-')[0] !== definition.provider ||
-      typeof definition.title !== 'string' || definition.title.length > 200 ||
-      typeof definition.challenge !== 'string' || definition.challenge.length > 2_000 ||
-      typeof definition.starterFile !== 'string' || !definition.starterFile.trim() ||
-      definition.starterFile.length > 1_000_000) {
-      throw new Error('This lab does not have a valid local workspace configuration.')
-    }
-    const labDefinition = { provider: definition.provider, title: definition.title, challenge: definition.challenge, starterFile: definition.starterFile }
-    lab = { ...runtime, ...labDefinition, providerFile: '', files: ['main.tf'] }
-    dynamicLabs.set(labId, lab)
-    definition = labDefinition
-  }
-  if (!lab) throw new Error('This lab does not have a local workspace configuration.')
+  const lab = resolveLab(labId, definition)
+  if (!lab) throw new Error('Could not load the lab configuration. Reopen this exercise from Cloud Labs.')
   await selectCompose()
   const active = sessions.values().next().value
   if (active) {
     if (await toolboxReady(active)) {
-      if (active.labId === labId) return { session: active, lab, log: 'Resumed the existing lab session.' }
-      throw Object.assign(new Error(`The lab ${labFor(active.labId).title} is already running. Stop it before starting another provider.`), { activeLabId: active.labId })
+      if (active.labId === labId) return { session: active, lab: labFor(active), log: 'Resumed the existing lab session.' }
+      throw Object.assign(new Error('Stop the active lab before starting another one.'), { activeLabId: active.labId })
     }
     const stopped = await stopSession(active)
-    if (stopped.code !== 0) throw new Error(`The previous ${labFor(active.labId).title} session is not ready and could not be stopped. ${stopped.output.trim()}`)
+    if (stopped.code !== 0) throw new Error(`The previous ${labFor(active).title} session could not be stopped. ${stopped.output.trim()}`)
   }
   const id = randomUUID()
   const workspace = path.join(homedir(), '.cache', 'sysdesignacademy', 'local-labs', id)
@@ -460,16 +445,14 @@ async function startSession(labId, definition) {
   await writeFile(path.join(workspace, 'main.tf'), lab.starterFile)
   const session = {
     id, labId, project: `sda-${lab.provider}-${id.slice(0, 8)}`, workspace, token: randomBytes(32).toString('hex'),
-    ...(!labs[labId] && definition ? { labDefinition: definition } : {}),
+    ...(!Object.hasOwn(labs, labId) ? { labDefinition: { provider: lab.provider, title: lab.title, challenge: lab.challenge, starterFile: lab.starterFile } } : {}),
   }
   sessions.set(id, session)
   await saveSessions()
   // Start the provider console beside the emulator so its in-lab link is live.
   const started = await runCompose(session, ['--profile', 'console', 'up', '--build', '-d', lab.provider, lab.service, 'console'], 20 * 60_000)
   if (started.code !== 0 || !(await waitForConsole(lab.provider))) {
-    await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
-    sessions.delete(id)
-    await saveSessions()
+    await stopSession(session)
     throw new Error(started.code !== 0
       ? started.output || 'The local provider containers failed to start.'
       : 'The provider console could not reach this emulator within 30 seconds. Check local port 4500 and retry.')
@@ -478,9 +461,7 @@ async function startSession(labId, definition) {
     await waitForToolbox(session)
   } catch (error) {
     const toolboxLogs = await runCompose(session, ['logs', '--no-color', lab.service], 15_000)
-    await runCompose(session, ['--profile', 'console', 'down', '--remove-orphans'], 60_000)
-    sessions.delete(id)
-    await saveSessions()
+    await stopSession(session)
     throw new Error(`${error.message}${toolboxLogs.output.trim() ? `\nToolbox startup logs:\n${toolboxLogs.output.trim()}` : ''}`)
   }
   return { session, lab, log: started.output }
@@ -498,7 +479,7 @@ async function stopSession(session) {
 
 async function execInLab(session, command, timeout = COMMAND_TIMEOUT) {
   if (typeof command !== 'string' || !command.trim() || command.length > 20_000) throw new Error('Enter a command under 20,000 characters.')
-  const lab = labFor(session.labId)
+  const lab = labFor(session)
   return runCompose(session, ['exec', '-T', lab.service, '/bin/sh', '-c', command], timeout)
 }
 
@@ -581,14 +562,24 @@ async function route(req, res) {
   const origin = req.headers.origin
   if (req.method === 'OPTIONS') { res.writeHead(204, corsHeaders(origin)); res.end(); return }
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`)
-  if (url.pathname === '/health' && req.method === 'GET') { json(res, 200, { ok: true, sessions: sessions.size }, corsHeaders(origin)); return }
+  if (url.pathname === '/health' && req.method === 'GET') {
+    const active = sessions.values().next().value
+    json(res, 200, { ok: true, sessions: sessions.size, activeLabId: active?.labId ?? null, starting, catalogLabs: true }, corsHeaders(origin))
+    return
+  }
   if (url.pathname === '/runtime' && req.method === 'GET') { json(res, 200, await detectRuntime(), corsHeaders(origin)); return }
   if (url.pathname === '/sessions' && req.method === 'POST') {
+    if (starting) {
+      json(res, 409, { error: 'A lab is already starting. Wait for it to finish before starting another one.' }, corsHeaders(origin))
+      return
+    }
+    starting = true
     try {
       const { labId, definition } = await body(req)
       const { session, lab, log } = await startSession(labId, definition)
       json(res, 201, { id: session.id, token: session.token, labId, title: lab.title, challenge: lab.challenge, port: lab.port, files: lab.files, starter: lab.starterFile, startupLog: log }, corsHeaders(origin))
-    } catch (err) { json(res, sessions.size ? 409 : 500, { error: err.message, ...(err.activeLabId ? { activeLabId: err.activeLabId } : {}) }, corsHeaders(origin)) }
+    } catch (err) { json(res, err.activeLabId ? 409 : 500, { error: err.message, ...(err.activeLabId ? { activeLabId: err.activeLabId } : {}) }, corsHeaders(origin)) }
+    finally { starting = false }
     return
   }
   const match = url.pathname.match(/^\/sessions\/([0-9a-f-]+)(?:\/(command|file|verify))?$/)
@@ -668,7 +659,7 @@ async function attachTerminal(session, ws) {
     if (info?.isFile() && !(info.mode & 0o100)) await chmod(helper, info.mode | 0o100)
   }
   if (ws.readyState !== WebSocket.OPEN) return
-  const { service } = labFor(session.labId)
+  const { service } = labFor(session)
   const args = composeArgs(session, ['exec', service, 'env', 'TERM=xterm-256color', 'PS1=\\[\\e]133;A\\a\\]$ ', 'bash', '--noprofile', '--norc', '-i'])
   const terminal = spawnPty(compose.bin, args, { name: 'xterm-256color', cols: 80, rows: 24, cwd: LAB_DIR, env })
   terminal.onData(data => {
