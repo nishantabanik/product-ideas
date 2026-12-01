@@ -511,7 +511,7 @@ export default function LocalCloudLabs() {
             <p><strong>Prerequisite:</strong> install and start either <a className="text-accent hover:underline" href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> or <a className="text-accent hover:underline" href="https://podman-desktop.io/downloads">Podman Desktop</a>. Both are available for Windows, macOS, and Linux. No cloud account or provider CLI is needed.</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>Install one of the container apps above and wait for its engine to start.</li>
-              <li>Select <strong>Open lab</strong> below, then select <strong>Start lab</strong> in the workspace.</li>
+              <li>Expand <strong>Basic Labs</strong>, select <strong>Open lab</strong>, then select <strong>Start lab</strong> in the workspace.</li>
             </ol>
             <p className="text-warn">The hosted page still requires the Academy lab helper to be installed and running on your computer. Web browsers cannot start containers directly, and a customer installer for this helper is not available yet.</p>
             <p>Labs use isolated emulators and fake credentials only. Never enter real cloud credentials.</p>
@@ -520,20 +520,37 @@ export default function LocalCloudLabs() {
         {labs.some(lab => lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && (
           <p className="text-sm text-muted"><strong>Draft</strong> means catalog content is available to inspect and test; it is not end-to-end verified. A lab is verified only after both GUI and Terraform paths pass.</p>
         )}
-        <ol className="space-y-2">
-          {labs.map((lab, index) => (
-            <li key={lab.id} className="card flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <span className="text-sm font-semibold">
-                {String(index + 1).padStart(2, '0')}. {lab.title}
-                {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
-              </span>
-              <Link to={`/labs/local-cloud/run/${lab.id}`} target="_blank" rel="noopener noreferrer"
-                className="btn btn-primary text-sm" aria-label={`Open lab: ${lab.title} (opens separately)`}>
-                Open lab <ExternalLink size={14} aria-hidden="true" />
-              </Link>
-            </li>
+        <div className="space-y-2">
+          {[
+            { title: 'Basic Labs', exercises: labs },
+            { title: 'Advanced Labs', exercises: [] },
+            { title: 'Architecture Labs', exercises: [] },
+          ].map(({ title, exercises }) => (
+            <details key={title} className="card px-4 py-3">
+              <summary className="cursor-pointer font-semibold">
+                {title} <span className="chip ml-2 text-xs">{exercises.length} labs</span>
+              </summary>
+              {exercises.length === 0 ? (
+                <p className="mt-3 text-sm text-muted">No exercises yet.</p>
+              ) : (
+                <ol className="mt-3 space-y-2">
+                  {exercises.map((lab, index) => (
+                    <li key={lab.id} className="card flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                      <span className="text-sm font-semibold">
+                        {String(index + 1).padStart(2, '0')}. {lab.title}
+                        {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
+                      </span>
+                      <Link to={`/labs/local-cloud/run/${lab.id}`} target="_blank" rel="noopener noreferrer"
+                        className="btn btn-primary text-sm" aria-label={`Open lab: ${lab.title} (opens separately)`}>
+                        Open lab <ExternalLink size={14} aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </details>
           ))}
-        </ol>
+        </div>
       </section>
     </main>
   )

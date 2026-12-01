@@ -987,9 +987,17 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(page).toContain('No cloud account or provider CLI')
       expect(page).not.toContain('git clone')
       expect(page).not.toContain('npm run lab:runner')
+      const groups = [...page.matchAll(/<details\b[^>]*><summary\b[^>]*>(Basic Labs|Advanced Labs|Architecture Labs)\b[\s\S]*?<\/details>/g)]
+      expect(groups.map(group => group[1])).toEqual(['Basic Labs', 'Advanced Labs', 'Architecture Labs'])
+      const [basic, advanced, architecture] = groups.map(group => group[0])
       const labLinks = page.match(/<a\b[^>]*href="\/labs\/local-cloud\/run\/[^"]+"[^>]*>/g) ?? []
       expect(labLinks).toHaveLength(30)
-      for (const link of labLinks) expect(link).toContain('target="_blank"')
+      for (const link of labLinks) {
+        expect(basic).toContain(link)
+        expect(link).toContain('target="_blank"')
+      }
+      expect(advanced).toContain('No exercises yet.')
+      expect(architecture).toContain('No exercises yet.')
       expect(page).not.toContain('name="provider-lab"')
       expect(page).not.toContain('Bash terminal')
       expect(page).not.toContain('Your task')
