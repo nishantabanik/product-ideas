@@ -1,0 +1,145 @@
+name: Build desktop installers
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional version tag to publish (for example v0.0.1); leave empty for build-only validation
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --mac dmg --arm64 --x64
+            files: system-design-academy/release/*.dmg
+          - os: windows-latest
+            args: --win nsis --x64
+            files: |
+              system-design-academy/release/*.exe
+              system-design-academy/release/*.exe.blockmap
+              system-design-academy/release/latest.yml
+          - os: ubuntu-latest
+            args: --linux AppImage --x64
+            files: |
+              system-design-academy/release/*.AppImage
+              system-design-academy/release/latest-linux.yml
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: system-design-academy
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: system-design-academy/package-lock.json
+      - run: npm ci
+      - name: Verify tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test "$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME#v}"
+      - name: Verify requested manual release tag
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(node -p "require('./package.json').version")" = "${RELEASE_TAG#v}"
+      - run: npm run build
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Verify installer and updater files
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cd release
+          case "$RUNNER_OS" in
+            macOS)
+              test -s "System Design Academy-$version.dmg"
+              test -s "System Design Academy-$version-arm64.dmg"
+              exit
+              ;;
+            Windows)
+              installer="System.Design.Academy.Setup.$version.exe"
+              metadata=latest.yml
+              test -s "$installer.blockmap"
+              test -s win-unpacked/resources/app-update.yml
+              ;;
+            Linux)
+              installer="System.Design.Academy-$version.AppImage"
+              metadata=latest-linux.yml
+              test -s linux-unpacked/resources/app-update.yml
+              ;;
+          esac
+          test -s "$installer"
+          grep -Fx "version: $version" "$metadata"
+          grep -Fx "  - url: $installer" "$metadata"
+      - name: Verify no secret files were packaged
+        shell: bash
+        run: |
+          if find release -iname '*.env*' -o -iname '*.pem' -o -iname '*.p12' | grep -q .; then
+            echo 'Secret-like file found in release output'; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main for manual releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "::error::Manual releases must be dispatched on main."
+          exit 1
+      - name: Explain build-only run
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag == ''
+        shell: bash
+        run: |
+          echo "All platform builds passed. No release was published because this was a build-only validation run."
+          echo "To publish manually, dispatch on main and provide the matching release_tag (vMAJOR.MINOR.PATCH)."
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Upload release files to the public download repository
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          files=()
+          version=${TAG#v}
+          for file in "System Design Academy-$version.dmg" \
+            "System Design Academy-$version-arm64.dmg" \
+            "System.Design.Academy.Setup.$version.exe" \
+            "System.Design.Academy.Setup.$version.exe.blockmap" \
+            "System.Design.Academy-$version.AppImage" latest.yml latest-linux.yml; do
+            if [[ ! -s "installers/$file" || ! -f "installers/$file" ]]; then
+              echo "::error::Missing release asset: $file"
+              exit 1
+            fi
+            files+=("installers/$file")
+          done
+          gh release create "$TAG" "${files[@]}" --repo nishantabanik/system-design-academy \
+            --title "System Design Academy $TAG" \
+            --notes "Desktop installers and update metadata for version $version."

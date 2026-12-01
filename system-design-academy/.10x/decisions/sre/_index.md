@@ -11,3 +11,4 @@ Ensure client-first resilience, graceful degradation when offline or unauthentic
 | Feature | Status | Link |
 |---|---|---|
 | `platform-expansion` | Active (M1) | [platform-expansion.md](./platform-expansion.md) |
+| `electron-auto-updates` | Monitoring/CI follow-up pending | [electron-auto-updates.md](./electron-auto-updates.md) |

@@ -30,7 +30,7 @@ resource "terraform_data" "read_back" {
   input = azurerm_storage_blob.hello.id
 
   provisioner "local-exec" {
-    command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \"$actual\" = 'Hello from the Azure Blob lab.'"
+  command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \"$actual\" = 'Hello from the Azure Blob lab.'"
   }
 }
 

@@ -1,11 +1,14 @@
 {
   "name": "system-design-academy",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.2",
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "vite",
     "lab:runner": "node scripts/local-lab-runner.mjs",
+    "electron:start": "npm run build && electron .",
+    "electron:build": "npm run build && electron-builder",
     "dev:labs": "node scripts/dev-local-labs.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
@@ -16,6 +19,54 @@
     "deploy:vercel": "npx vercel --prod",
     "gen:brand": "node scripts/gen-brand.mjs",
     "sync:themes": "node scripts/sync-themes.mjs"
+  },
+  "build": {
+    "appId": "com.sysdesignacademy.app",
+    "productName": "System Design Academy",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist",
+        "to": "app-dist"
+      },
+      {
+        "from": "scripts",
+        "to": "scripts"
+      },
+      {
+        "from": "public/labs/local-cloud",
+        "to": "labs/local-cloud"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.education"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "artifactName": "System.Design.Academy.Setup.${version}.${ext}"
+    },
+    "linux": {
+      "target": "AppImage",
+      "artifactName": "System.Design.Academy-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/nishantabanik/system-design-academy/releases/latest/download"
+      }
+    ]
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.0",
@@ -30,6 +81,7 @@
     "@xterm/xterm": "^6.0.0",
     "@xyflow/react": "^13.0.3",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "gifenc": "^1.0.3",
     "html-to-image": "^1.11.13",
     "jspdf": "^4.2.1",
@@ -50,6 +102,8 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "simple-icons": "^16.38.1",
     "tailwindcss": "^4.3.5",

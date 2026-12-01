@@ -140,10 +140,15 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
           if (cancelled) return
           sessionStorage.removeItem(sessionKey)
           setSession(null)
+          setPassed(false)
           setOutput('The previous lab is no longer running. Start it again or return to the lab catalog.')
         }
       })
-      .catch(() => {})
+      .catch(error => {
+        if (cancelled) return
+        setPassed(false)
+        setOutput(error instanceof Error ? error.message : 'Could not connect to the local lab helper.')
+      })
       .finally(() => { if (!cancelled) setSessionChecked(true) })
     return () => { cancelled = true }
   }, [session?.id, session?.token, sessionKey])
@@ -247,14 +252,16 @@ const CLEANUP_COMMANDS: Record<string, string> = {
 }`)
       sessionStorage.setItem(`${sessionKey}-terraform`, result.starter)
       setOutput('')
-      } catch (error) { setOutput(error instanceof TypeError ? 'The Academy lab helper is not installed or running on this computer. This hosted page cannot start containers without it.' : error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof TypeError ? 'The Academy lab helper is not installed or running on this computer. This hosted page cannot start containers without it.' : error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
   function runInTerminal(command: string) {
     setPanel('terminal')
     setPassed(null)
-    setOutput(terminal.current?.run(`(cd /workspace && ${command})`) ? '' : 'Return to a fresh Bash prompt before running this action.')
+    const started = terminal.current?.run(`(cd /workspace && ${command})`)
+    setPassed(started ? null : false)
+    setOutput(started ? '' : 'Return to a fresh Bash prompt before running this action.')
   }
 
   async function checkWork() {
@@ -263,7 +270,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       const result = await request(`/sessions/${session?.id}/verify`, 'POST', {})
       setPassed(Boolean(result.passed))
       setOutput(result.message || (result.passed ? 'The lab task completed successfully.' : 'Verification failed. Check that the required resources exist and contain the expected data.'))
-    } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -273,7 +280,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     try {
       await request(`/sessions/${session?.id}/file`, 'POST', { path: 'main.tf', content: terraform })
       runInTerminal(TERRAFORM_APPLY)
-    } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -282,8 +289,9 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     setPassed(null)
     try {
       const result = await request(`/sessions/${session?.id}/command`, 'POST', { command: CLEANUP_COMMANDS[lab.id] ?? 'terraform destroy -auto-approve -input=false' })
+      setPassed(result.code === 0 ? null : false)
       setOutput(result.code === 0 ? 'Lab resources cleaned up successfully.' : 'Cleanup failed. Review the terminal for the command error and try again.')
-    } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -295,7 +303,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       setSession(null)
       sessionStorage.removeItem(sessionKey)
       window.location.replace('/local-cloud-labs')
-    } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
+    } catch (error) { setPassed(false); setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -306,19 +314,20 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><span className="text-xs font-semibold uppercase tracking-wide text-accent">Guided local scenario · no cloud account</span><h3 className="mt-1 text-lg font-semibold">{scenario.title}</h3><p className="text-sm text-muted">Use standard {lab.provider.toUpperCase()} CLI commands or Terraform in the local sandbox.</p></div>
         {!session ? <div className="flex flex-wrap items-center gap-2">
-          {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The Academy lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+          {activeRuntime && helperOnline
+            ? <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker Desktop detected'}</span>
+            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">Please install <a className="underline" href={RUNTIME_OPTIONS[1].url} target="_blank" rel="noopener noreferrer">Podman Desktop</a> or <a className="underline" href={RUNTIME_OPTIONS[0].url} target="_blank" rel="noopener noreferrer">Docker Desktop</a> to start this lab.</span>}
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('Install Podman Desktop or Docker Desktop to start this lab. Once it is running, this page will show it as detected.') } else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open provider console</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
       <div className="grid gap-4">
-       <div className="rounded-xl border border-line bg-surface p-4"><div className="flex items-center justify-between"><h4 className="font-semibold">Your task</h4><span className="chip text-[10px]">{passed ? (VERIFIED_LABS.has(lab.id) ? 'Complete' : 'Terraform applied') : 'In progress'}</span></div><p className="mt-2 text-sm text-muted">{lab.summary}</p><ol className="mt-3 space-y-2 text-sm">{scenario.steps.map((step, i) => <li className="flex gap-2" key={step}><span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${passed ? 'bg-ok/15 text-ok' : 'bg-surface-2 text-muted'}`}>{passed ? '✓' : i + 1}</span>{step}</li>)}</ol><div className={`mt-4 h-1.5 overflow-hidden rounded transition-all ${passed ? 'w-full bg-accent' : 'w-0 bg-accent'}`}/>{!VERIFIED_LABS.has(lab.id) && <p className="mt-3 text-xs text-muted">The check confirms Terraform applied resources; complete the visible exercise checks separately.</p>}</div>
+        <div className="rounded-xl border border-line bg-surface p-4"><div className="flex items-center justify-between"><h4 className="font-semibold">Your task</h4><span className="chip text-[10px]">{passed ? (VERIFIED_LABS.has(lab.id) ? 'Complete' : 'Terraform applied') : 'In progress'}</span></div><p className="mt-2 text-sm text-muted">{lab.summary}</p><ol className="mt-3 space-y-2 text-sm">{scenario.steps.map((step, i) => <li className="flex gap-2" key={step}><span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${passed ? 'bg-ok/15 text-ok' : 'bg-surface-2 text-muted'}`}>{passed ? '✓' : i + 1}</span>{step}</li>)}</ol><div className={`mt-4 h-1.5 overflow-hidden rounded transition-all ${passed ? 'w-full bg-accent' : 'w-0 bg-accent'}`}/>{!VERIFIED_LABS.has(lab.id) && <p className="mt-3 text-xs text-muted">The check confirms Terraform applied resources; complete the visible exercise checks separately.</p>}{output && <p role={passed === false ? 'alert' : 'status'} className={`mt-2 text-sm ${passed === true ? 'text-ok' : passed === false ? 'text-bad' : 'text-muted'}`}>{output}</p>}</div>
          <div className="rounded-xl border border-line bg-surface p-4"><h4 className="font-semibold">Hints</h4><ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-muted">{scenario.hints.map((hint, index) => <li key={index}>{hint}</li>)}</ol><h4 className="mt-4 font-semibold">System design lens</h4><p className="mt-2 text-sm text-muted">{scenario.lens}</p><p className="mt-3 text-xs text-muted">{session ? 'Sandbox ready · resources are isolated to this lab.' : 'Start the lab to provision your local sandbox.'}</p></div>
       </div>
        {!session && activeLabId
         ? <p className="text-sm text-warn">An earlier lab session is still active. <Link className="underline" to={`/labs/local-cloud/run/${activeLabId}`}>Return to that lab</Link>, click Start lab to resume it, then Stop before switching providers.</p>
         : !session && !runtime?.ready && <RuntimeSetup runtime={runtime} helperOnline={helperOnline} onCheck={() => void checkRuntime()} />}
-      {output && <p role="status" className="text-sm text-muted">{output}</p>}
     </aside>
     <div className="card flex min-w-0 flex-col overflow-hidden">
       <div role="tablist" className="flex flex-wrap border-b border-line">{tab('terminal', 'Terminal', Terminal)}{tab('editor', 'Terraform editor', Code2)}{tab('solution', 'Solution', Lightbulb)}</div>

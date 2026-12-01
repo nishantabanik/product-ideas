@@ -1007,7 +1007,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(workspace).toContain('Solution')
       expect(workspace).toContain('The lab helper checks Podman Desktop or Docker')
       expect(workspace).not.toContain('npm run lab:runner')
-       expect(workspace).toContain('Open provider console')
+      expect(workspace).toContain('Open provider console')
       expect(workspace).not.toContain('30 labs')
     }
     expect(await renderRoute('/labs/local-cloud/run/aws-02')).toContain('Your task')

@@ -11,3 +11,4 @@ Maintain build tooling, multi-target deployment parity (Vite, Cloudflare Workers
 | Feature | Status | Link |
 |---|---|---|
 | `platform-expansion` | Active (M1) | [platform-expansion.md](./platform-expansion.md) |
+| `electron-auto-updates` | PR/release validation pending | [electron-auto-updates.md](./electron-auto-updates.md) |
