@@ -59,12 +59,58 @@ type LabSession = { id: string; token: string; challenge: string; files: string[
 type RunnerResult = { code?: number; output?: string; passed?: boolean; message?: string; error?: string; path?: string; bytes?: number }
 type RuntimeEngine = { id: string; name: string; installed: boolean; running: boolean; note?: string }
 type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
+type RunnerHealth = { sessions: number; activeLabId?: string | null; starting?: boolean; catalogLabs?: boolean }
 
 const RUNNER = 'http://127.0.0.1:47821'
+const DESKTOP_DOWNLOAD = 'https://github.com/nishantabanik/system-design-academy/releases/latest'
 const RUNTIME_OPTIONS: { name: string; url: string; engine: string; note: string }[] = [
   { name: 'Docker Desktop', url: 'https://www.docker.com/products/docker-desktop/', engine: 'docker', note: 'Available for Windows, macOS, and Linux.' },
   { name: 'Podman Desktop', url: 'https://podman-desktop.io/downloads', engine: 'podman', note: 'Available for Windows, macOS, and Linux.' },
 ]
+
+async function getRunnerHealth(signal: AbortSignal): Promise<RunnerHealth> {
+  const response = await fetch(`${RUNNER}/health`, { signal })
+  if (!response.ok) throw new Error('Could not check the Academy lab helper.')
+  return response.json()
+}
+
+function CatalogSessionNotice() {
+  const [health, setHealth] = useState<RunnerHealth | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function refresh() {
+      try {
+        const status = await getRunnerHealth(AbortSignal.any([controller.signal, AbortSignal.timeout(2500)]))
+        if (!controller.signal.aborted) setHealth(status)
+      } catch {
+        if (!controller.signal.aborted) setHealth(null)
+      }
+    }
+    void refresh()
+    const interval = window.setInterval(() => void refresh(), 4000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
+  const active = LOCAL_CLOUD_LABS.find(lab => lab.id === health?.activeLabId)
+  return <div role="status" aria-live="polite">
+    {health && (health.sessions > 0 || health.starting) && <div className="card border-warn p-4 text-sm">
+      <p className="font-semibold text-warn">
+        {active ? `Active lab: ${active.title}` : health.starting && !health.sessions ? 'A lab is starting' : 'A cloud lab session is active'}
+      </p>
+      <p className="mt-1 text-muted">Lab sessions use system resources. Stop the active lab when you’re done before starting another.</p>
+      {active && <Link className="mt-2 inline-block text-accent underline" to={`/labs/local-cloud/run/${active.id}`} target="_blank" rel="noopener noreferrer">Open active lab</Link>}
+    </div>}
+    {health && !health.catalogLabs && <p className="mt-2 text-sm text-warn">
+      Your Academy lab helper needs an update to launch the full catalog. <a className="underline" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">Get the latest desktop app</a> or restart the helper from an updated checkout.
+    </p>}
+  </div>
+}
 
 function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStatus | null; helperOnline: boolean | null; onCheck: () => void }) {
   const helperStatus = helperOnline === null ? 'checking…' : helperOnline ? 'connected' : 'not running'
@@ -229,6 +275,10 @@ const CLEANUP_COMMANDS: Record<string, string> = {
   async function start() {
     setBusy(true); setOutput('Starting local cloud emulator and command toolbox…'); setPassed(null)
     try {
+      if (!VERIFIED_LABS.has(lab.id)) {
+        const health = await getRunnerHealth(AbortSignal.timeout(5000))
+        if (!health.catalogLabs) throw new Error('Update the Academy lab helper to start this exercise. See Cloud Labs for the update link.')
+      }
       const terraformFiles = lab.terraform.files.filter(file => file.path.endsWith('.tf'))
       const sources = await Promise.all(terraformFiles.map(async file => {
         const response = await fetch(file.path)
@@ -432,6 +482,8 @@ export default function LocalCloudLabs() {
         </div>
         <Link to="/cloud" className="btn btn-ghost text-sm">Cloud architecture roadmaps</Link>
       </header>
+
+      <CatalogSessionNotice />
 
       <nav className="flex flex-wrap gap-2" aria-label="Local cloud providers">
         {PROVIDERS.map(item => (

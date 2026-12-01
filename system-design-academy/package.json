@@ -1,7 +1,7 @@
 {
   "name": "system-design-academy",
   "private": true,
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -28,16 +28,13 @@
     },
     "files": [
       "electron/**/*",
+      "scripts/local-lab-runner.mjs",
       "package.json"
     ],
     "extraResources": [
       {
         "from": "dist",
         "to": "app-dist"
-      },
-      {
-        "from": "scripts",
-        "to": "scripts"
       },
       {
         "from": "public/labs/local-cloud",

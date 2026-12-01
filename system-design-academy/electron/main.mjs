@@ -41,7 +41,7 @@ async function serveUi() {
 async function startLabHelper() {
   process.env.SDA_LAB_ALLOWED_ORIGINS = [UI_ORIGIN, process.env.SDA_LAB_ALLOWED_ORIGINS].filter(Boolean).join(',')
   process.env.SDA_LAB_DIR = labDir
-  await import(path.join(appRoot, 'scripts', 'local-lab-runner.mjs'))
+  await import(new URL('../scripts/local-lab-runner.mjs', import.meta.url))
 }
 
 async function createWindow(startUrl = `${UI_ORIGIN}/labs/local-cloud`) {
