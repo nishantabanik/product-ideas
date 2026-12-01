@@ -22,7 +22,7 @@ resource "azurerm_storage_blob" "hello" {
   storage_account_name   = azurerm_storage_account.lab.name
   storage_container_name = azurerm_storage_container.lab.name
   type                   = "Block"
-  source_content         = "Hello from Floci Blob Storage."
+  source_content         = "Hello from the Azure Blob lab."
   content_type           = "text/plain"
 }
 
@@ -30,7 +30,7 @@ resource "terraform_data" "read_back" {
   input = azurerm_storage_blob.hello.id
 
   provisioner "local-exec" {
-    command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \"$actual\" = 'Hello from Floci Blob Storage.'"
+    command = "actual=$(curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt') && test \"$actual\" = 'Hello from the Azure Blob lab.'"
   }
 }
 

@@ -33,7 +33,7 @@ function lab({ id, title, terraformStatus, services, steps, expected, verify, no
     terraform: {
       status: terraformStatus ?? 'unverified',
       summary: terraformStatus === 'supported'
-        ? 'End-to-end tested with Floci GCP 0.13.0 and Google provider 7.36.0: Terraform apply, Pub/Sub publish, pull, acknowledge and destroy.'
+        ? 'End-to-end tested with the pinned Google Cloud emulator and provider 7.36.0: Terraform apply, Pub/Sub publish, pull, acknowledge and destroy.'
         : `Save main.tf in an empty ${id} folder and run the commands there in Bash or a compatible shell. Init downloads Google provider 7.36.0; subsequent Terraform commands block non-loopback HTTP(S). Clean up the GUI attempt before applying.`,
       files: [{ path: `/labs/local-cloud/gcp/${folder}/main.tf`, label: 'Terraform configuration (main.tf)' }],
       initialize: ['terraform init'],
@@ -47,8 +47,8 @@ function lab({ id, title, terraformStatus, services, steps, expected, verify, no
     },
     notes: [
       terraformStatus === 'supported'
-        ? 'Terraform and Pub/Sub message delivery were tested locally with Floci GCP 0.13.0. The GUI path remains partial and unverified. Terraform read-back requires curl and jq.'
-        : 'Draft for Floci GCP 0.13.0 and Floci UI 0.8.0. The steps were checked against source; end-to-end verification is pending. Terraform read-back requires curl and jq.',
+        ? 'Terraform and Pub/Sub message delivery were tested locally with the pinned Google Cloud emulator. The GUI path remains partial and unverified. Terraform read-back requires curl and jq.'
+        : 'Draft for the pinned Google Cloud emulator and console. The steps were checked against source; end-to-end verification is pending. Terraform read-back requires curl and jq.',
       ...notes,
     ],
   }
@@ -86,7 +86,7 @@ const subnetGui = (name: string, net: string, location: string, cidr: string) =>
 export const gcpPubSubLab = lab({
   id: 'gcp-pubsub-local',
   terraformStatus: 'supported',
-  title: 'Publish and receive a Pub/Sub message locally',
+  title: 'Publish and receive a Pub/Sub message',
   services: ['Pub/Sub'],
   expected: 'A publisher sends hello to local-topic; local-subscription pulls and acknowledges it.',
   steps: [
@@ -110,7 +110,7 @@ export const gcpLabs: LocalCloudLab[] = [
     expected: 'Both the invoice and audit subscriptions receive the same message; each acknowledges independently.',
     steps: [
       pubsubGui('sda-fanout'),
-      'Find sda-fanout in the topic list and open it. This is the shared producer destination; stock Floci UI does not manage consumer subscriptions.',
+      'Find sda-fanout in the topic list and open it. This is the shared producer destination; the provider console does not manage consumer subscriptions.',
       pubsubCleanup('sda-fanout'),
     ],
     verify: [
@@ -426,7 +426,7 @@ export const gcpLabs: LocalCloudLab[] = [
   }),
   lab({
     id: 'scheduler-http', title: 'Configure and trigger a local health check', services: ['Cloud Scheduler'],
-    expected: 'A daily UTC schedule targets Floci’s local health endpoint and a manual run records an attempt.',
+    expected: 'A daily UTC schedule targets the emulator health endpoint and a manual run records an attempt.',
     steps: [
       'In Cloud Scheduler, select Create job. Set Job Name sda-health-check, Schedule (Cron) 0 9 * * *, Time Zone UTC, Target HTTP URI http://127.0.0.1:4588/_floci-gcp/health and HTTP Method GET.',
       'Open the job and verify its schedule and target. The GUI manages metadata only; use the Terraform read-back to trigger a run.',

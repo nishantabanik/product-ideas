@@ -54,7 +54,7 @@ export default function CloudProviders() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/local-cloud-labs" className="btn btn-primary text-sm">Run local labs</Link>
+          <Link to="/local-cloud-labs" className="btn btn-primary text-sm">Run cloud labs</Link>
           <Link to="/problems?track=cloud" className="btn btn-ghost text-sm">Design challenges</Link>
         </div>
       </div>

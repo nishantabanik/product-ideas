@@ -1,4 +1,4 @@
-# Local cloud lab status
+# Cloud lab status
 
 **Current snapshot (2026-11-29):** 90 catalog exercises exist across AWS, Azure, and Google Cloud. Catalog presence and downloadable files do not mean a workflow is verified. One lab (AWS S3) has GUI and Terraform end-to-end verification. GCP Pub/Sub has Terraform and REST verification, but its GUI message-delivery path is not verified. Azure Blob remains Draft. Other catalog exercises remain Draft until each required path passes its release gate. No real cloud resources are provisioned by these local-emulator labs.
 
@@ -6,15 +6,15 @@
 
 - Feature: local-cloud-labs
 - Phase: pilot implementation integrated; verification at that stage covered the static app only.
-- Scope: first AWS, Azure, and GCP Floci lab pilots; Kubernetes deferred.
+- Scope: first AWS, Azure, and GCP emulator lab pilots; Kubernetes deferred.
 - Safety: local emulators only; do not use real provider credentials; no automatic host execution or cloud provisioning.
 - Delivered: catalog/page/routes and pilot materials for AWS S3, Azure Blob, and GCP Pub/Sub.
-- At that stage, runtime recipes were not verified against a live Floci instance; provider path gaps below are historical and superseded by dated updates below.
+- At that stage, runtime recipes were not verified against a live emulator; provider path gaps below are historical and superseded by dated updates below.
 - Next then: validate provider runtime recipes; Kubernetes was separately scoped.
 
 ## Provider catalog expansion
 
-- Approved: stock Floci console, 30 labs per provider, shared setup at the top, and console opened separately on user action.
+- Approved: stock provider console, 30 labs per provider, shared setup at the top, and console opened separately on user action.
 - Design: [ADR-002](adrs/002-provider-catalog-and-console.md).
 - Release gate: GUI and Terraform end-to-end verification per lab before publication.
 - Implemented in the Academy: provider links, collapsed setup and numbered labs, and an explicit external-tab console link. The three Compose profiles reached their matching console routes via Podman 6.0.2 and podman-compose 1.6.0 on macOS arm64. Docker Compose itself was not exercised.
@@ -29,3 +29,10 @@
 - Catalog test: 90 unique IDs, 30 per provider, every Terraform link points to a real public file. Focused Academy route suite: 61 passed. Browser preview showed first and 30th exercise under each provider.
 - `vite build` passes. `npm run build` remains blocked by pre-existing unrelated type errors in `src/content/cloud-providers.ts`, `src/pages/AdrWriter.tsx`, `src/pages/CloudProviders.tsx`, API adapters and server files; no local-lab errors are listed.
 - All exercises other than the original AWS S3 lab are visibly marked Draft. No production deployment was run, and no container services remain running.
+
+## Interactive workspace expansion
+
+- All 90 catalog exercises now open the shared interactive workspace and load the exercise Terraform assets into its provider-specific toolbox.
+- For the 87 expanded exercises, the workspace verification confirms Terraform state is populated; learners must also perform the exercise-specific checks. This is not end-to-end service verification.
+- The original three workflows retain their existing specialized verification. No live container run of all expanded exercises was performed.
+- Azure Blob Storage is titled “Azure Blob Storage: Create, Upload, Read Back.”

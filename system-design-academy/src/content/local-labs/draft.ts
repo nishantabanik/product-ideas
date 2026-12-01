@@ -80,7 +80,7 @@ export function draftLab(
     gui: {
       status: 'partial',
       steps: [
-        `In the local Floci console, open ${service}.`,
+        `In the provider console, open ${service}.`,
         ...steps,
         `Verify: ${expected}`,
         'Delete only the resources you created for this exercise, starting with dependent resources. Refresh the console to confirm cleanup.',
@@ -93,12 +93,12 @@ export function draftLab(
       configuration,
       initialize: [`${terraform} init`],
       apply: [`${terraform} plan -out=local.plan`, `${terraform} apply local.plan`],
-      verify: [`# In Floci UI: ${expected}`, `${terraform} plan -detailed-exitcode`],
+      verify: [`# In the provider console: ${expected}`, `${terraform} plan -detailed-exitcode`],
       destroy: [`${terraform} destroy`],
     },
     pulumi: {
       status: 'unverified', summary: '', files: [], initialize: [], apply: [], verify: [], destroy: [],
     },
-    notes: ['Draft for local testing. If Floci UI does not expose the operation or settings listed here, record the gap. Clean up the GUI attempt before using Terraform.'],
+    notes: ['Draft for local testing. If the provider console does not expose the operation or settings listed here, record the gap. Clean up the GUI attempt before using Terraform.'],
   }
 }

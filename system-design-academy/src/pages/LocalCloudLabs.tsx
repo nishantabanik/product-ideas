@@ -10,7 +10,7 @@ const PROVIDERS = [
   { id: 'azure', label: 'Azure', consolePath: 'azure', port: 4577 },
   { id: 'gcp', label: 'Google Cloud', consolePath: 'gcp', port: 4588 },
 ] as const
-const PILOT_LABS = new Set(['aws-s3-local', 'azure-blob-local', 'gcp-pubsub-local'])
+const VERIFIED_LABS = new Set(['aws-s3-local', 'azure-blob-local', 'gcp-pubsub-local'])
 
 function CommandList({ title, commands }: { title: string; commands: string[] }) {
   const [copied, setCopied] = useState(false)
@@ -75,7 +75,7 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
     </div>
     <div className="space-y-1">
       <div className="font-semibold">1. Lab helper · {helperStatus}</div>
-      {helperOnline === false && <p className="text-warn">This browser is not connected to the Academy local lab helper. Installing Docker Desktop or Podman Desktop alone cannot start containers from a website; a customer installer for the helper is not available in this build.</p>}
+      {helperOnline === false && <p className="text-warn">This browser is not connected to the Academy lab helper. Installing Docker Desktop or Podman Desktop alone cannot start containers from a website; a customer installer for the helper is not available in this build.</p>}
     </div>
     <div className="space-y-2">
       <div className="font-semibold">2. Install one runtime</div>
@@ -162,11 +162,11 @@ printf 'S3 object read back successfully: %s\\n' "$actual"`,
 az group create --name sda-blob-rg --location eastus >/dev/null
 az storage account create --name sdabloblab --resource-group sda-blob-rg --location eastus --sku Standard_LRS >/dev/null
 az storage container create --name sda-blob --account-name sdabloblab --auth-mode login >/dev/null || az storage container show --name sda-blob --account-name sdabloblab --auth-mode login >/dev/null
-printf 'Hello from Floci Blob Storage.' > /workspace/hello.txt
+printf 'Hello from the Azure Blob lab.' > /workspace/hello.txt
 az storage blob upload --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/hello.txt --auth-mode login --overwrite
 az storage blob download --account-name sdabloblab --container-name sda-blob --name hello.txt --file /workspace/downloaded.txt --auth-mode login --overwrite
 actual=$(cat /workspace/downloaded.txt)
-test "$actual" = 'Hello from Floci Blob Storage.'
+test "$actual" = 'Hello from the Azure Blob lab.'
 printf 'Blob read back successfully: %s\\n' "$actual"`,
   'gcp-pubsub-local': `set -e
 gcloud pubsub topics create local-topic || gcloud pubsub topics describe local-topic >/dev/null
@@ -194,9 +194,14 @@ const CLEANUP_COMMANDS: Record<string, string> = {
   const [solutionVisible, setSolutionVisible] = useState(false)
   const scenario = {
     'aws-s3-local': { title: 'Build an object-storage workflow', steps: ['Create the local-s3-lab bucket.', 'Upload hello.txt containing “Hello from the local S3 lab.”', 'Read the object back and verify its contents.'], hints: ['Think about a globally unique bucket name within the local emulator.', 'An object is identified by a bucket and key; send the requested text as its body.', 'Read using the same bucket/key pair and compare the returned body.'], lens: 'A client writes an object to a bucket and reads it back. Consider bucket naming, object keys, durability, and production access control.' },
-    'azure-blob-local': { title: 'Build a blob-storage workflow', steps: ['Create resource group sda-blob-rg and storage account sdabloblab.', 'Create the sda-blob container and upload hello.txt containing “Hello from Floci Blob Storage.”', 'Download the blob and verify its contents.'], hints: ['Azure resources need a resource group and supported region before storage can be provisioned.', 'A blob is stored inside a container; use the local lab identity and exact requested text.', 'Download the same blob to a file and inspect its contents.'], lens: 'A workload stores and retrieves a private blob. Consider account boundaries, identity, container access, and the difference between Azure control and data planes.' },
+    'azure-blob-local': { title: 'Build a blob-storage workflow', steps: ['Create resource group sda-blob-rg and storage account sdabloblab.', 'Create the sda-blob container and upload hello.txt containing “Hello from the Azure Blob lab.”', 'Download the blob and verify its contents.'], hints: ['Azure resources need a resource group and supported region before storage can be provisioned.', 'A blob is stored inside a container; use the isolated lab identity and exact requested text.', 'Download the same blob to a file and inspect its contents.'], lens: 'A workload stores and retrieves a private blob. Consider account boundaries, identity, container access, and the difference between Azure control and data planes.' },
     'gcp-pubsub-local': { title: 'Build an asynchronous messaging workflow', steps: ['Create topic local-topic.', 'Create subscription local-subscription for that topic.', 'Publish the message hello, then pull and acknowledge it.'], hints: ['Start with the named destination that receives published events.', 'A subscriber reads from a subscription attached to that destination.', 'Publishing adds a message; pulling with acknowledgement removes it from pending delivery.'], lens: 'A producer sends an event to a topic and a subscriber consumes it. Consider delivery, acknowledgement, retries, and dead-letter handling.' },
-  }[lab.id]!
+  }[lab.id] ?? {
+    title: `Implement ${lab.title}`,
+    steps: lab.gui.steps.slice(0, 3),
+    hints: ['Review the service settings and choose the smallest configuration that meets the requirement.', 'Apply the provided Terraform configuration, then inspect the resulting resources in the provider console.', 'Compare the observed state with the expected result and clean up before switching labs.'],
+    lens: `${lab.summary} Consider the operational trade-offs of the service and how its configuration affects reliability, security, and cost.`,
+  }
 
   async function request(path: string, method: string, body?: unknown): Promise<RunnerResult> {
     if (!session) throw new Error('Start the lab first.')
@@ -219,7 +224,15 @@ const CLEANUP_COMMANDS: Record<string, string> = {
   async function start() {
     setBusy(true); setOutput('Starting local cloud emulator and command toolbox…'); setPassed(null)
     try {
-      const response = await fetch(`${RUNNER}/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ labId: lab.id }) })
+      const terraformFiles = lab.terraform.files.filter(file => file.path.endsWith('.tf'))
+      const sources = await Promise.all(terraformFiles.map(async file => {
+        const response = await fetch(file.path)
+        if (!response.ok) throw new Error(`Could not load ${file.label}.`)
+        return response.text()
+      }))
+      const starterFile = sources.join('\n\n').replaceAll('127.0.0.1:4566', 'aws:4566').replaceAll('127.0.0.1:4577', 'azure:4577').replaceAll('127.0.0.1:4588', 'gcp:4588')
+      if (!starterFile.trim()) throw new Error('This lab does not have a downloadable Terraform configuration for its workspace.')
+      const response = await fetch(`${RUNNER}/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ labId: lab.id, definition: { provider: lab.provider, title: lab.title, challenge: lab.summary, starterFile } }) })
       const result = await response.json()
       if (!response.ok) {
         setActiveLabId(result.activeLabId ?? null)
@@ -228,13 +241,13 @@ const CLEANUP_COMMANDS: Record<string, string> = {
       setActiveLabId(null)
       setSession({ id: result.id, token: result.token, challenge: result.challenge, files: result.files })
       sessionStorage.setItem(`sda-local-lab-${lab.id}`, JSON.stringify({ id: result.id, token: result.token, challenge: result.challenge, files: result.files }))
-      setTerraform(result.starter)
+        setTerraform(result.starter)
       setModuleTerraform(`module "lab" {
   source = "./modules/lab"
 }`)
       sessionStorage.setItem(`${sessionKey}-terraform`, result.starter)
       setOutput('')
-    } catch (error) { setOutput(error instanceof TypeError ? 'The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.' : error instanceof Error ? error.message : String(error)) }
+      } catch (error) { setOutput(error instanceof TypeError ? 'The Academy lab helper is not installed or running on this computer. This hosted page cannot start containers without it.' : error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
   }
 
@@ -268,7 +281,7 @@ const CLEANUP_COMMANDS: Record<string, string> = {
     setBusy(true)
     setPassed(null)
     try {
-      const result = await request(`/sessions/${session?.id}/command`, 'POST', { command: CLEANUP_COMMANDS[lab.id] })
+      const result = await request(`/sessions/${session?.id}/command`, 'POST', { command: CLEANUP_COMMANDS[lab.id] ?? 'terraform destroy -auto-approve -input=false' })
       setOutput(result.code === 0 ? 'Lab resources cleaned up successfully.' : 'Cleanup failed. Review the terminal for the command error and try again.')
     } catch (error) { setOutput(error instanceof Error ? error.message : String(error)) }
     finally { setBusy(false) }
@@ -288,21 +301,21 @@ const CLEANUP_COMMANDS: Record<string, string> = {
 
   const tab = (id: typeof panel, label: string, Icon: typeof Terminal) => <button type="button" role="tab" aria-selected={panel === id} onClick={() => setPanel(id)} className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold ${panel === id ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg'}`}><Icon size={15}/>{label}</button>
 
-  return <section className="grid min-h-[calc(100dvh-9rem)] gap-4 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]" aria-label={`${lab.title} interactive local lab`}>
+  return <section className="grid min-h-[calc(100dvh-9rem)] gap-4 lg:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)]" aria-label={`${lab.title} interactive cloud lab`}>
     <aside className="card self-start bg-surface-2 p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><span className="text-xs font-semibold uppercase tracking-wide text-accent">Guided local scenario · no cloud account</span><h3 className="mt-1 text-lg font-semibold">{scenario.title}</h3><p className="text-sm text-muted">Use standard {lab.provider.toUpperCase()} CLI commands or Terraform in the local sandbox.</p></div>
         {!session ? <div className="flex flex-wrap items-center gap-2">
           {activeRuntime && helperOnline && <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker-compatible runtime detected'}</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The Academy local lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) setOutput('The Academy lab helper is not installed or running on this computer. This hosted page cannot start local containers without it.'); else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
-          : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open Floci GUI</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
+          : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open provider console</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
       <div className="grid gap-4">
-        <div className="rounded-xl border border-line bg-surface p-4"><div className="flex items-center justify-between"><h4 className="font-semibold">Your task</h4><span className="chip text-[10px]">{passed ? 'Complete' : '0 / 1 verified'}</span></div><p className="mt-2 text-sm text-muted">{lab.summary}</p><ol className="mt-3 space-y-2 text-sm">{scenario.steps.map((step, i) => <li className="flex gap-2" key={step}><span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${passed ? 'bg-ok/15 text-ok' : 'bg-surface-2 text-muted'}`}>{passed ? '✓' : i + 1}</span>{step}</li>)}</ol><div className="mt-4 h-1.5 overflow-hidden rounded bg-surface-2"><div className={`h-full bg-accent transition-all ${passed ? 'w-full' : 'w-0'}`}/></div></div>
+       <div className="rounded-xl border border-line bg-surface p-4"><div className="flex items-center justify-between"><h4 className="font-semibold">Your task</h4><span className="chip text-[10px]">{passed ? (VERIFIED_LABS.has(lab.id) ? 'Complete' : 'Terraform applied') : 'In progress'}</span></div><p className="mt-2 text-sm text-muted">{lab.summary}</p><ol className="mt-3 space-y-2 text-sm">{scenario.steps.map((step, i) => <li className="flex gap-2" key={step}><span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${passed ? 'bg-ok/15 text-ok' : 'bg-surface-2 text-muted'}`}>{passed ? '✓' : i + 1}</span>{step}</li>)}</ol><div className={`mt-4 h-1.5 overflow-hidden rounded transition-all ${passed ? 'w-full bg-accent' : 'w-0 bg-accent'}`}/>{!VERIFIED_LABS.has(lab.id) && <p className="mt-3 text-xs text-muted">The check confirms Terraform applied resources; complete the visible exercise checks separately.</p>}</div>
          <div className="rounded-xl border border-line bg-surface p-4"><h4 className="font-semibold">Hints</h4><ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-muted">{scenario.hints.map((hint, index) => <li key={index}>{hint}</li>)}</ol><h4 className="mt-4 font-semibold">System design lens</h4><p className="mt-2 text-sm text-muted">{scenario.lens}</p><p className="mt-3 text-xs text-muted">{session ? 'Sandbox ready · resources are isolated to this lab.' : 'Start the lab to provision your local sandbox.'}</p></div>
       </div>
-      {!session && activeLabId && PILOT_LABS.has(activeLabId)
+       {!session && activeLabId
         ? <p className="text-sm text-warn">An earlier lab session is still active. <Link className="underline" to={`/labs/local-cloud/run/${activeLabId}`}>Return to that lab</Link>, click Start lab to resume it, then Stop before switching providers.</p>
         : !session && !runtime?.ready && <RuntimeSetup runtime={runtime} helperOnline={helperOnline} onCheck={() => void checkRuntime()} />}
       {output && <p role="status" className="text-sm text-muted">{output}</p>}
@@ -345,18 +358,18 @@ const CLEANUP_COMMANDS: Record<string, string> = {
             } else void applyTerraform()
           }} disabled={busy || !(terraformMode === 'main' ? terraform : moduleTerraform).trim()}>Terraform init · plan · apply</button></div>
         </div> : <p className="text-sm text-muted">Start the lab to open its Terraform workspace.</p>)}
-        {panel === 'solution' && (solutionVisible ? <><CommandList title="CLI walkthrough" commands={[CLI_EXAMPLES[lab.id]]} /><IaCCard label="Terraform reference" value={lab.terraform} /></> : <button className="btn btn-ghost self-start" onClick={() => setSolutionVisible(true)}><Lightbulb size={14}/> Show solution</button>)}
+       {panel === 'solution' && (solutionVisible ? <><CommandList title="Terraform workflow" commands={CLI_EXAMPLES[lab.id] ? [CLI_EXAMPLES[lab.id]] : ['terraform init', 'terraform plan -out=local.plan', 'terraform apply local.plan', 'terraform state list', 'terraform destroy']} /><IaCCard label="Terraform reference" value={lab.terraform} /></> : <button className="btn btn-ghost self-start" onClick={() => setSolutionVisible(true)}><Lightbulb size={14}/> Show solution</button>)}
       </div>
     </div>
   </section>
 }
 
 export function LocalCloudLabWorkspace({ labId }: { labId?: string }) {
-  const lab = LOCAL_CLOUD_LABS.find(item => item.id === labId && PILOT_LABS.has(item.id))
+  const lab = LOCAL_CLOUD_LABS.find(item => item.id === labId)
   return <main className="min-h-screen p-4 md:p-6 space-y-4">
-    <Link to={`/local-cloud-labs${lab ? `?provider=${lab.provider}` : ''}`} className="text-sm text-accent hover:underline">← Back to Local Cloud Labs</Link>
+    <Link to={`/local-cloud-labs${lab ? `?provider=${lab.provider}` : ''}`} className="text-sm text-accent hover:underline">← Back to Cloud Labs</Link>
     <h1 className="text-2xl font-bold">{lab?.title ?? 'Lab workspace unavailable'}</h1>
-    {lab ? <InteractiveLab key={lab.id} lab={lab} /> : <p className="text-muted">Choose one of the three pilot labs from the catalog.</p>}
+    {lab ? <InteractiveLab key={lab.id} lab={lab} /> : <p className="text-muted">Choose an exercise from the catalog.</p>}
   </main>
 }
 
@@ -372,7 +385,7 @@ function LabDetails({ lab }: { lab: LocalCloudLab }) {
         <div className="flex flex-wrap gap-1.5">{lab.services.map(service => <span className="chip text-[11px]" key={service}>{service}</span>)}</div>
       </section>
 
-      {['aws-s3-local', 'azure-blob-local', 'gcp-pubsub-local'].includes(lab.id) && <InteractiveLab lab={lab} />}
+      <InteractiveLab lab={lab} />
 
       <section className="card p-5 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -403,10 +416,10 @@ export default function LocalCloudLabs() {
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <span className="chip text-xs">Local · No cloud account</span>
-          <h1 className="text-3xl font-bold mt-2">Hands-on Local Cloud Labs</h1>
+          <span className="chip text-xs">Isolated · No cloud account</span>
+          <h1 className="text-3xl font-bold mt-2">Hands-on Cloud Labs</h1>
           <p className="text-sm text-muted mt-1 max-w-3xl">
-            Three pilot labs run standard cloud CLI commands or Terraform in an isolated local cloud environment.
+            Work through guided cloud exercises with standard provider tools and Terraform in an isolated environment.
           </p>
         </div>
         <Link to="/cloud" className="btn btn-ghost text-sm">Cloud architecture roadmaps</Link>
@@ -427,23 +440,23 @@ export default function LocalCloudLabs() {
             <h2 id="provider-labs" className="text-xl font-semibold">{provider.label} labs</h2>
             <span className="chip text-xs">{labs.length} labs</span>
           </div>
-          {!labs.some(lab => PILOT_LABS.has(lab.id)) && <a href={`http://localhost:4500/console/${provider.consolePath}`} target="_blank" rel="noopener noreferrer"
-            className="btn btn-ghost text-sm" aria-label={`Open ${provider.label} Floci console (opens in a new tab)`}>
-            Open Floci console <ExternalLink size={14} aria-hidden="true" />
-          </a>}
+          <a href={`http://localhost:4500/console/${provider.consolePath}`} target="_blank" rel="noopener noreferrer"
+            className="btn btn-ghost text-sm" aria-label={`Open ${provider.label} console (opens in a new tab)`}>
+            Open provider console <ExternalLink size={14} aria-hidden="true" />
+          </a>
         </div>
-        {labs.some(lab => !PILOT_LABS.has(lab.id)) && <details className="card px-4 py-3">
+        <details className="card px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold">Set up {provider.label} locally</summary>
           <div className="mt-3 space-y-3 text-sm text-muted">
             <p><strong>Prerequisite:</strong> install and start either <a className="text-accent hover:underline" href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> or <a className="text-accent hover:underline" href="https://podman-desktop.io/downloads">Podman Desktop</a>. Both are available for Windows, macOS, and Linux. No cloud account or provider CLI is needed.</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>Install one of the container apps above and wait for its engine to start.</li>
-              <li>Choose {provider.label}, click <strong>Connect to Lab</strong>, then click <strong>Start lab</strong>.</li>
+              <li>Open an exercise below, then select <strong>Start lab</strong>.</li>
             </ol>
-            <p className="text-warn">The hosted page still requires the Academy local lab helper to be installed and running on your computer. Web browsers cannot start local containers directly, and a customer installer for this helper is not available yet.</p>
-            <p>Labs use local emulators and fake credentials only. Never enter real cloud credentials.</p>
+            <p className="text-warn">The hosted page still requires the Academy lab helper to be installed and running on your computer. Web browsers cannot start containers directly, and a customer installer for this helper is not available yet.</p>
+            <p>Labs use isolated emulators and fake credentials only. Never enter real cloud credentials.</p>
           </div>
-        </details>}
+        </details>
         {labs.some(lab => lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && (
           <p className="text-sm text-muted"><strong>Draft</strong> means catalog content is available to inspect and test; it is not end-to-end verified. A lab is verified only after both GUI and Terraform paths pass.</p>
         )}
@@ -455,9 +468,7 @@ export default function LocalCloudLabs() {
                   {String(index + 1).padStart(2, '0')}. {lab.title}
                   {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
                 </summary>
-                <div className="mt-4">{PILOT_LABS.has(lab.id)
-                  ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted">{lab.summary}</p><Link to={`/labs/local-cloud/run/${lab.id}`} className="btn btn-primary text-sm">Connect to Lab <ExternalLink size={14} aria-label="opens in this tab" /></Link></div>
-                  : <LabDetails lab={lab} />}</div>
+                <div className="mt-4"><LabDetails lab={lab} /></div>
               </details>
             </li>
           ))}

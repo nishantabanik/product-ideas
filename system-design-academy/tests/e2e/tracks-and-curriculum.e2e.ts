@@ -960,12 +960,11 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(fixHtml).toContain(cloudProblem.title)
   })
 
-  it('T1-F06-06: The three pilots open dedicated workspaces in the current tab', async () => {
+  it('T1-F06-06: Catalog exercises open dedicated workspaces in the current tab', async () => {
     const html = await renderRoute('/labs/local-cloud')
     assertRouteRendered(html, '/labs/local-cloud')
-    expect(html).toContain('Hands-on Local Cloud Labs')
+    expect(html).toContain('Hands-on Cloud Labs')
     expect(html).toContain('AWS S3: Create, Upload, Read Back')
-    expect(html).not.toContain('Azure Blob Storage on Floci')
     expect(html).toContain('Set up AWS locally')
     expect(html).toContain('/labs/local-cloud/run/aws-s3-local')
     expect(html).not.toContain('target="_blank"')
@@ -976,11 +975,11 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(html).toContain('Terraform')
     const azure = await renderRoute('/labs/local-cloud?provider=azure')
     expect(azure).toContain('Set up Azure locally')
-    expect(azure).toContain('Azure Blob Storage on Floci')
+    expect(azure).toContain('Azure Blob Storage: Create, Upload, Read Back')
     expect(azure).toContain('/labs/local-cloud/run/azure-blob-local')
     const gcp = await renderRoute('/labs/local-cloud?provider=gcp')
     expect(gcp).toContain('Set up Google Cloud locally')
-    expect(gcp).toContain('Publish and receive a Pub/Sub message locally')
+    expect(gcp).toContain('Publish and receive a Pub/Sub message')
     expect(gcp).toContain('/labs/local-cloud/run/gcp-pubsub-local')
     for (const page of [html, azure, gcp]) {
       expect(page).toContain('Docker Desktop')
@@ -993,7 +992,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(page).toContain('30 labs')
       expect(page).toContain('is not end-to-end verified')
     }
-    for (const id of ['aws-s3-local', 'azure-blob-local', 'gcp-pubsub-local']) {
+    for (const id of ['aws-s3-local', 'aws-02', 'azure-blob-local', 'azure-blob-prefix-local', 'gcp-pubsub-local', 'gcp-storage-download']) {
       const route = `/labs/local-cloud/run/${id}`
       const workspace = await renderRoute(route)
       assertRouteRendered(workspace, route)
@@ -1008,10 +1007,10 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(workspace).toContain('Solution')
       expect(workspace).toContain('The lab helper checks Podman Desktop or Docker')
       expect(workspace).not.toContain('npm run lab:runner')
-      expect(workspace).not.toContain('Open Floci GUI')
+       expect(workspace).toContain('Open provider console')
       expect(workspace).not.toContain('30 labs')
     }
-    expect(await renderRoute('/labs/local-cloud/run/aws-02')).toContain('Lab workspace unavailable')
+    expect(await renderRoute('/labs/local-cloud/run/aws-02')).toContain('Your task')
   })
 
   it('T2-F06-05: Searching PROBLEMS for FinOps or Kubernetes returns Cloud track entries', async () => {

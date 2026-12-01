@@ -13,6 +13,7 @@ describe('local cloud lab catalog', () => {
     for (const lab of LOCAL_CLOUD_LABS) {
       expect(lab.gui.steps.length, lab.id).toBeGreaterThan(0)
       expect(lab.terraform.files.length, lab.id).toBeGreaterThan(0)
+      expect(lab.terraform.files.some(file => file.path.endsWith('.tf')), `${lab.id}: interactive Terraform starter`).toBe(true)
       if (lab.terraform.apply.length) expect(lab.terraform.destroy.length, lab.id).toBeGreaterThan(0)
       for (const file of [...lab.terraform.files, ...lab.pulumi.files]) {
         expect(file.path.startsWith('/labs/local-cloud/'), `${lab.id}: ${file.path}`).toBe(true)
