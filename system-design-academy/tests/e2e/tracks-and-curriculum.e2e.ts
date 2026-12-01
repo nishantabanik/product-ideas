@@ -960,14 +960,13 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(fixHtml).toContain(cloudProblem.title)
   })
 
-  it('T1-F06-06: Catalog exercises open dedicated workspaces in the current tab', async () => {
+  it('T1-F06-06: All catalog exercises open separate workspaces', async () => {
     const html = await renderRoute('/labs/local-cloud')
     assertRouteRendered(html, '/labs/local-cloud')
     expect(html).toContain('Hands-on Cloud Labs')
     expect(html).toContain('AWS S3: Create, Upload, Read Back')
     expect(html).toContain('Set up AWS locally')
     expect(html).toContain('/labs/local-cloud/run/aws-s3-local')
-    expect(html).not.toContain('target="_blank"')
     expect(html).not.toContain('<iframe')
     expect(html).toContain('https://www.docker.com/products/docker-desktop/')
     expect(html).toContain('https://podman-desktop.io/downloads')
@@ -988,15 +987,20 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(page).toContain('No cloud account or provider CLI')
       expect(page).not.toContain('git clone')
       expect(page).not.toContain('npm run lab:runner')
-      expect(page.match(/<details name="provider-lab"/g)).toHaveLength(30)
+      const labLinks = page.match(/<a\b[^>]*href="\/labs\/local-cloud\/run\/[^"]+"[^>]*>/g) ?? []
+      expect(labLinks).toHaveLength(30)
+      for (const link of labLinks) expect(link).toContain('target="_blank"')
+      expect(page).not.toContain('name="provider-lab"')
+      expect(page).not.toContain('Bash terminal')
+      expect(page).not.toContain('Your task')
       expect(page).toContain('30 labs')
       expect(page).toContain('is not end-to-end verified')
     }
-    for (const id of ['aws-s3-local', 'aws-02', 'azure-blob-local', 'azure-blob-prefix-local', 'gcp-pubsub-local', 'gcp-storage-download']) {
+    for (const id of ['aws-s3-local', 'aws-02', 'aws-03', 'azure-blob-local', 'azure-blob-prefix-local', 'gcp-pubsub-local', 'storage-download']) {
       const route = `/labs/local-cloud/run/${id}`
       const workspace = await renderRoute(route)
       assertRouteRendered(workspace, route)
-      expect(workspace).toContain('Your task')
+      expect(workspace, route).toContain('Your task')
       expect(workspace).toContain('Bash terminal')
       expect(workspace).not.toContain('id="lab-command"')
       expect(workspace).not.toContain('Type a command and press Enter')
@@ -1007,10 +1011,10 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(workspace).toContain('Solution')
       expect(workspace).toContain('The lab helper checks Podman Desktop or Docker')
       expect(workspace).not.toContain('npm run lab:runner')
-      expect(workspace).toContain('Open provider console')
+      expect(workspace).toContain('Start lab')
+      expect(workspace).toContain('GUI path')
       expect(workspace).not.toContain('30 labs')
     }
-    expect(await renderRoute('/labs/local-cloud/run/aws-02')).toContain('Your task')
   })
 
   it('T2-F06-05: Searching PROBLEMS for FinOps or Kubernetes returns Cloud track entries', async () => {

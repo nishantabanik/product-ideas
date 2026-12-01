@@ -44,15 +44,23 @@ async function startLabHelper() {
   await import(path.join(appRoot, 'scripts', 'local-lab-runner.mjs'))
 }
 
-async function createWindow() {
+async function createWindow(startUrl = `${UI_ORIGIN}/labs/local-cloud`) {
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
     title: 'System Design Academy',
     webPreferences: { contextIsolation: true, sandbox: true },
   })
-  win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: 'deny' } })
-  await win.loadURL(`${UI_ORIGIN}/labs/local-cloud`)
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const target = new URL(url)
+    if (target.origin === UI_ORIGIN && /^\/labs\/local-cloud\/run\/[a-z0-9-]+$/.test(target.pathname)) {
+      void createWindow(url).catch(error => console.error('Could not open the lab workspace:', error))
+    } else {
+      void shell.openExternal(url)
+    }
+    return { action: 'deny' }
+  })
+  await win.loadURL(startUrl)
 }
 
 async function checkForMacUpdate() {
