@@ -378,7 +378,7 @@ export function LocalCloudLabWorkspace({ labId }: { labId?: string }) {
   return <main className="min-h-screen p-4 md:p-6 space-y-4">
     <Link to={`/local-cloud-labs${lab ? `?provider=${lab.provider}` : ''}`} className="text-sm text-accent hover:underline">← Back to Cloud Labs</Link>
     <h1 className="text-2xl font-bold">{lab?.title ?? 'Lab workspace unavailable'}</h1>
-    {lab ? <InteractiveLab key={lab.id} lab={lab} /> : <p className="text-muted">Choose an exercise from the catalog.</p>}
+    {lab ? <LabDetails key={lab.id} lab={lab} /> : <p className="text-muted">Choose an exercise from the catalog.</p>}
   </main>
 }
 
@@ -387,7 +387,6 @@ function LabDetails({ lab }: { lab: LocalCloudLab }) {
     <div className="space-y-5">
       <section className="card p-5 space-y-3">
         <div className="flex flex-wrap items-baseline gap-2">
-          <h2 className="text-xl font-semibold">{lab.title}</h2>
           <span className="text-xs text-muted">~{lab.minutes} min</span>
         </div>
         <p className="text-sm text-muted">{lab.summary}</p>
@@ -460,7 +459,7 @@ export default function LocalCloudLabs() {
             <p><strong>Prerequisite:</strong> install and start either <a className="text-accent hover:underline" href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> or <a className="text-accent hover:underline" href="https://podman-desktop.io/downloads">Podman Desktop</a>. Both are available for Windows, macOS, and Linux. No cloud account or provider CLI is needed.</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>Install one of the container apps above and wait for its engine to start.</li>
-              <li>Open an exercise below, then select <strong>Start lab</strong>.</li>
+              <li>Select <strong>Open lab</strong> below, then select <strong>Start lab</strong> in the workspace.</li>
             </ol>
             <p className="text-warn">The hosted page still requires the Academy lab helper to be installed and running on your computer. Web browsers cannot start containers directly, and a customer installer for this helper is not available yet.</p>
             <p>Labs use isolated emulators and fake credentials only. Never enter real cloud credentials.</p>
@@ -471,14 +470,15 @@ export default function LocalCloudLabs() {
         )}
         <ol className="space-y-2">
           {labs.map((lab, index) => (
-            <li key={lab.id}>
-              <details name="provider-lab" className="card px-4 py-3">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  {String(index + 1).padStart(2, '0')}. {lab.title}
-                  {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
-                </summary>
-                <div className="mt-4"><LabDetails lab={lab} /></div>
-              </details>
+            <li key={lab.id} className="card flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <span className="text-sm font-semibold">
+                {String(index + 1).padStart(2, '0')}. {lab.title}
+                {(lab.gui.status !== 'available' || lab.terraform.status !== 'supported') && <> <span className="chip ml-2 text-[10px]">Draft</span></>}
+              </span>
+              <Link to={`/labs/local-cloud/run/${lab.id}`} target="_blank" rel="noopener noreferrer"
+                className="btn btn-primary text-sm" aria-label={`Open lab: ${lab.title} (opens separately)`}>
+                Open lab <ExternalLink size={14} aria-hidden="true" />
+              </Link>
             </li>
           ))}
         </ol>
