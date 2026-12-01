@@ -28,9 +28,9 @@ Packaged Windows and Linux apps check for updates at launch, offer to download a
 
 The frontend is a static SPA, but API-backed features also require serverless API functions. The current API store is process-local memory, so accounts, classroom data, and cloud sync are not durable across serverless cold starts; configure a persistent database before relying on them in production. No deployment is performed by the checks below.
 
-## Local cloud lab safety and readiness
+## Cloud lab safety and readiness
 
-Local cloud labs use Floci emulators, not real AWS, Azure, or Google Cloud resources. Never enter real provider credentials. Start one provider stack at a time, use the same folder for startup and cleanup, delete lab resources before stopping the stack, then run the displayed stop command. The three pilot labs have interactive sandboxes; the expanded catalog includes Draft exercises whose GUI and/or Terraform workflows still need end-to-end verification. Draft means available to inspect and test, not verified or production-ready. See [Local Cloud Labs](.10x/status.md) for the current verification boundary.
+Cloud labs use isolated provider emulators, not real AWS, Azure, or Google Cloud resources. Never enter real provider credentials. Start one provider stack at a time, delete lab resources before stopping the stack, then run the displayed stop command. All 90 exercises now open an interactive workspace with their Terraform starter. For the 87 expanded exercises, the workspace check confirms Terraform resources are present; learners must also complete the exercise-specific checks shown in the guide. Only the original three exercises have end-to-end workflow verification. Draft means available to inspect and test, not verified or production-ready. See [Cloud lab status](.10x/status.md) for the current verification boundary.
 
 ## Features
 

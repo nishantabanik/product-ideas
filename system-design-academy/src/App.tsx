@@ -130,7 +130,7 @@ function CommandK() {
       { label: 'ML / LLM Evaluation Lab', sub: 'Golden Sets & Judge Rubric', to: '/eval-lab' },
       { label: 'Agent Trace Lab', sub: 'Fault Injection & Cost', to: '/agent-lab' },
       { label: 'Cloud Scenario Lab', sub: 'SLO Burn · Rollouts · Drift', to: '/cloud-lab' },
-      { label: 'Local Cloud Labs', sub: 'AWS · Azure · GCP · Floci', to: '/local-cloud-labs' },
+      { label: 'Cloud Labs', sub: 'AWS · Azure · Google Cloud', to: '/local-cloud-labs' },
       { label: 'ADR / Design-Doc Writer', sub: 'Architecture Decisions', to: '/adr' },
       { label: 'Authoring Studio', sub: 'Guides, Problems & AI Roadmaps', to: '/studio' },
       { label: 'Community Solutions', sub: 'Shared Architectures & Leagues', to: '/community' },

@@ -30,7 +30,7 @@ function azureLab(exercise: AzureExercise): LocalCloudLab {
     title: exercise.title,
     summary: exercise.summary,
     minutes: exercise.minutes,
-    services: [exercise.service, 'Floci'],
+    services: [exercise.service, 'Local emulator'],
     gui: {
       status: 'partial',
       steps: [
@@ -43,11 +43,11 @@ function azureLab(exercise: AzureExercise): LocalCloudLab {
     terraform: {
       status: exercise.terraformStatus ?? 'unverified',
       summary: exercise.terraformStatus === 'supported'
-        ? 'End-to-end tested with Floci AZ 0.17.0 and AzureRM 3.117.1 using fake credentials: apply, blob read-back and destroy.'
-        : 'Targets Floci AZ 0.17.0 with AzureRM 3.117.1 and fake credentials. Apply, verification and destroy await a live emulator run.',
+        ? 'End-to-end tested with the pinned Azure emulator and AzureRM 3.117.1 using fake credentials: apply, blob read-back and destroy.'
+        : 'Targets the pinned Azure emulator with AzureRM 3.117.1 and fake credentials. Apply, verification and destroy await a live emulator run.',
       configuration: 'Save all six downloads in one fresh working folder, preserving their filenames. Download only this lab’s exercise .tf file alongside provider.tf. Run commands from that folder. Use one Azure lab stack at a time on ports 4500 and 4577.',
       files: [
-        { path: '/labs/local-cloud/compose.yaml', label: 'Floci Compose file' },
+        { path: '/labs/local-cloud/compose.yaml', label: 'Provider emulator Compose file' },
         { path: `${assets}/toolbox.yaml`, label: 'Azure toolbox Compose override' },
           { path: `${assets}/toolbox/Dockerfile.azure`, label: 'Azure toolbox Dockerfile' },
           { path: `${assets}/toolbox/azure-entrypoint.sh`, label: 'Azure toolbox entrypoint' },
@@ -78,7 +78,7 @@ function azureLab(exercise: AzureExercise): LocalCloudLab {
       destroy: [],
     },
     notes: [
-      'The GUI steps are based on the stock Floci UI 0.8.0 source; they have not been run against the pinned emulator.',
+      'The GUI steps are based on the stock provider console source; they have not been run against the pinned emulator.',
       'Use only the lab’s fake data. TLS trust and storage hostname forwarding are confined to the disposable Terraform container.',
       'Finish cleanup before switching paths, especially for exercises using the console’s default storage or vault namespace.',
       ...(exercise.notes ?? []),
@@ -90,18 +90,18 @@ export const azureBlobLab = azureLab({
   slug: 'blob',
   terraformStatus: 'supported',
     file: 'main.tf',
-  title: 'Azure Blob Storage on Floci',
+  title: 'Azure Blob Storage: Create, Upload, Read Back',
   service: 'Azure Blob Storage',
   summary: 'Round-trip a block blob and compare the downloaded text against the original.',
   minutes: 30,
   gui: [
     'Open Storage, choose Create container, and enter sda-blob. The console is configured to show the lab’s sdabloblab storage account.',
-    'Select the container, upload hello.txt containing “Hello from Floci Blob Storage.”, download it, and compare the bytes.',
+    'Select the container, upload hello.txt containing “Hello from the Azure Blob lab.”, download it, and compare the bytes.',
     'Delete hello.txt and then delete the container. Refresh the container list to confirm it is gone.',
   ],
   verify: [
     `${toolbox} curl -fsS 'https://azure:4577/sdabloblab/sda-blob/hello.txt'`,
-    '# Expected body: Hello from Floci Blob Storage.',
+    '# Expected body: Hello from the Azure Blob lab.',
   ],
   notes: ['Terraform creates a separate storage account; container creation and blob transfer use the isolated storage hostname forwarding.'],
 })
@@ -197,7 +197,7 @@ export const azureLabs: LocalCloudLab[] = [
     slug: 'nic',
     title: 'Read a Worker NIC’s Dynamic Private IP',
     service: 'Azure Virtual Network',
-    summary: 'Attach a standalone network interface to a worker subnet and inspect the address Floci synthesizes.',
+    summary: 'Attach a standalone network interface to a worker subnet and inspect the address returned by the emulator.',
     minutes: 25,
     gui: [
       'After Terraform apply, open Networking and inspect sda-nic-net. Confirm that workers is shown inside 10.22.0.0/16.',
@@ -317,7 +317,7 @@ export const azureLabs: LocalCloudLab[] = [
       'After Terraform apply, inspect sda-group-reader in Identity. Copy its Principal ID and compare it to the Terraform assignment’s principal.',
       'Stock Identity has no role-assignment editor. Destroy with Terraform to remove the role assignment before the identity, then refresh Identity.',
     ],
-    verify: ['# Expected: a role-assignment ID under sda-rbac-rg scoped to that group and associated with sda-group-reader. Floci stores the assignment without enforcing Reader access.'],
+    verify: ['# Expected: a role-assignment ID under sda-rbac-rg scoped to that group and associated with sda-group-reader. The emulator stores the assignment without enforcing Reader access.'],
   }),
   azureLab({
     slug: 'registry',
@@ -343,7 +343,7 @@ export const azureLabs: LocalCloudLab[] = [
       'In Cache create Basic cache sda-session-cache in floci-local, East US. Inspect the SKU, hostname and reported port.',
       'Delete the cache and refresh the list. The GUI exposes the cache model; Terraform also sets minimum TLS and non-SSL port configuration.',
     ],
-    verify: ['# Expected: a hostname, minimum_tls = 1.2 and non_ssl_port = false. Floci is in mocked mode; do not attempt a Redis connection.'],
+    verify: ['# Expected: a hostname, minimum_tls = 1.2 and non_ssl_port = false. Redis is mocked; do not attempt a Redis connection.'],
   }),
   azureLab({
     slug: 'sql',
@@ -353,7 +353,7 @@ export const azureLabs: LocalCloudLab[] = [
     minutes: 25,
     guiGroup: true,
     gui: [
-      'In Database select Azure SQL Database and create the server sda-orders-sql, with sqladmin and the fake password LocalFloci_SQL123!. Inspect the server name and provisioning state.',
+      'In Database select Azure SQL Database and create the server sda-orders-sql, with sqladmin and the fake password LocalAzure_SQL123!. Inspect the server name and provisioning state.',
       'This stack has no SQL engine; the stock database explorer cannot create or query rows here. Terraform provisions the database ARM resource.',
       'Delete the GUI-created server and refresh Database.',
     ],
@@ -480,7 +480,7 @@ export const azureLabs: LocalCloudLab[] = [
       'Soft-delete the certificate, select Deleted certificates, purge it and refresh.',
     ],
     verify: [readResultUrl, '# Expected: the issued certificate policy has subject CN=worker.sda.test, worker.sda.test as a DNS SAN, and validity_months 3.'],
-    notes: ['Terraform calls the local vault data-plane API. This lab certificate is separate from Floci’s HTTPS certificate; do not install it.'],
+    notes: ['Terraform calls the local vault data-plane API. This lab certificate is separate from the emulator HTTPS certificate; do not install it.'],
   }),
   azureLab({
     slug: 'deployment',

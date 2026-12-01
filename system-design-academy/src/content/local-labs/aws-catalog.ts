@@ -23,11 +23,11 @@ function awsLab({ id, title, services, steps, expected, cleanup, verify, notes =
     gui: { status: 'partial', steps: [...steps, `Expected: ${expected}`, cleanup] },
     terraform: {
       status: 'unverified',
-      summary: `Download main.tf into a fresh ${id} folder. Run Terraform from that folder on the host where Floci listens on 127.0.0.1:4566. Start with either path; clean it up before switching.`,
+      summary: `Download main.tf into a fresh ${id} folder. Run Terraform from that folder on the host where the AWS emulator listens on 127.0.0.1:4566. Start with either path; clean it up before switching.`,
       files: [{ path: `/labs/local-cloud/aws/${id}/main.tf`, label: 'Terraform configuration (main.tf)' }],
       initialize: ['terraform init'],
       apply: ['terraform plan -out=local.plan', 'terraform apply local.plan'],
-      verify: [`# ${verify ?? `Inspect the resources in the Floci console. ${expected}`}`],
+      verify: [`# ${verify ?? `Inspect the resources in the provider console. ${expected}`}`],
       destroy: ['terraform destroy'],
     },
     pulumi: {
@@ -40,7 +40,7 @@ function awsLab({ id, title, services, steps, expected, cleanup, verify, notes =
       destroy: [],
     },
     notes: [
-      'Steps were checked against the Floci 2.5.0 and Floci UI 0.8.0 source. Both paths still need a live run.',
+      'Steps were checked against the pinned emulator and console source. Both paths still need a live run.',
       ...notes,
     ],
   }
