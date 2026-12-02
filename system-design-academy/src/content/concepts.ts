@@ -1,4 +1,5 @@
 import type { Block, Chapter, TrackId } from './types'
+import { VISUAL_CONCEPTS } from './visual-concepts'
 
 export type ConceptTrackId = TrackId
 export type ConceptLevel = 'Foundations' | 'Intermediate' | 'Advanced'
@@ -229,3 +230,8 @@ export const CONCEPTS: ConceptLesson[] = allSeeds.map((seed, index) => {
 
 export const conceptBySlug = (slug: string): ConceptLesson | undefined => CONCEPTS.find(concept => concept.slug === slug)
 export const conceptsFor = (track: ConceptTrackId): ConceptLesson[] => CONCEPTS.filter(concept => concept.track === track)
+
+export function conceptSteps(concept: ConceptLesson): { id: string; title: string }[] {
+  const visual = VISUAL_CONCEPTS[concept.slug]
+  return visual ? visual.steps.map(step => ({ id: step.chapterId, title: step.title })) : concept.chapters
+}

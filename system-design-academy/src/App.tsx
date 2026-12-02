@@ -4,7 +4,7 @@ import { Boxes, Check, Contrast, Flame, Menu, Moon, Search, Settings as Gear, Su
 import { useApp, LEVEL, type Accent, type Style } from './store'
 import { t } from './i18n'
 import { COMPANY_PACKS, GUIDES, PROBLEMS, ROLES } from './content'
-import { CONCEPTS } from './content/concepts'
+import { CONCEPTS, conceptSteps } from './content/concepts'
 import Home from './pages/Home'
 import Problems from './pages/Problems'
 import Roadmaps from './pages/Roadmaps'
@@ -118,7 +118,7 @@ function CommandK() {
     ])
     const concepts = CONCEPTS.flatMap(concept => [
       { label: concept.title, sub: `${concept.track} · ${concept.level} concept`, to: `/concepts/${concept.slug}` },
-      ...concept.chapters.filter(chapter => chapter.title.toLowerCase().includes(s)).map(chapter => ({ label: chapter.title, sub: `Concept · ${concept.title}`, to: `/concepts/${concept.slug}#${chapter.id}` })),
+      ...conceptSteps(concept).filter(step => step.title.toLowerCase().includes(s)).map(step => ({ label: step.title, sub: `Concept · ${concept.title}`, to: `/concepts/${concept.slug}#${step.id}` })),
     ])
     const p = PROBLEMS.map(p => ({ label: p.title, sub: `${p.buildId} / ${p.fixId} · ${p.section}`, to: `/problems/${p.buildId}` }))
     const roles = ROLES.map(r => ({ label: r.name, sub: `Role Roadmap · ${r.family}`, to: `/roadmaps/role/${r.id}` }))

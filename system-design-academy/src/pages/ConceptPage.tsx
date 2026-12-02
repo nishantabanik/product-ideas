@@ -5,7 +5,7 @@ import BlockView from '../components/BlockView'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import VisualConceptLesson from '../components/VisualConceptLesson'
 import { DIAGRAMS } from '../content/diagrams'
-import { conceptBySlug, conceptsFor, CONCEPT_TRACKS } from '../content/concepts'
+import { conceptBySlug, conceptsFor, conceptSteps, CONCEPT_TRACKS } from '../content/concepts'
 import { VISUAL_CONCEPTS } from '../content/visual-concepts'
 import { useApp } from '../store'
 
@@ -21,9 +21,10 @@ export default function ConceptPage() {
   const position = siblings.findIndex(item => item.slug === concept.slug)
   const previous = siblings[position - 1]
   const next = siblings[position + 1]
-  const completed = concept.chapters.filter(chapter => chaptersRead[`concept/${concept.slug}/${chapter.id}`]).length
-  const trackName = CONCEPT_TRACKS.find(track => track.id === concept.track)?.name ?? concept.track
   const visual = VISUAL_CONCEPTS[concept.slug]
+  const steps = conceptSteps(concept)
+  const completed = steps.filter(step => chaptersRead[`concept/${concept.slug}/${step.id}`]).length
+  const trackName = CONCEPT_TRACKS.find(track => track.id === concept.track)?.name ?? concept.track
   const references = <section className="card p-5"><h2 className="text-lg font-semibold">References and next steps</h2><ul className="list-disc pl-5 mt-3 space-y-2 text-sm">{concept.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{source.label} ↗</a></li>)}</ul>{visual && <p className="mt-3 text-sm text-muted">Visual walkthrough inspired by <a href="https://designed-to-scale.vercel.app/#/" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Dilum Sanjaya’s Designed to Scale</a>.</p>}<div className="flex flex-wrap gap-2 mt-5">{concept.nextSteps.map(step => <Link key={step.to} to={step.to} className="btn btn-ghost text-sm">{step.label} <ArrowRight size={14} /></Link>)}</div></section>
   const lessonNavigation = <nav aria-label="Concept lesson navigation" className="grid sm:grid-cols-2 gap-3">{previous ? <Link to={`/concepts/${previous.slug}`} className="card p-4 hover:border-accent"><div className="text-xs text-muted">Previous lesson</div><div className="font-semibold mt-1">← {previous.title}</div></Link> : <div />}{next && <Link to={`/concepts/${next.slug}`} className="card p-4 hover:border-accent text-right"><div className="text-xs text-muted">Next lesson</div><div className="font-semibold mt-1">{next.title} →</div></Link>}</nav>
   const prerequisites = concept.prerequisites.length > 0 && <section className="card p-4"><h2 className="text-sm font-semibold">Helpful first</h2><div className="space-y-2 mt-2">{concept.prerequisites.map(prerequisite => {
@@ -41,9 +42,9 @@ export default function ConceptPage() {
     <VisualConceptLesson concept={concept} />
     <section className="card p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><GraduationCap size={17} className="text-accent" /> What you will understand</h2>
-      <p className="mt-2 text-sm">{concept.core}</p>
-      <p className="mt-3 text-xs text-muted">{completed} of {concept.chapters.length} learning steps marked complete</p>
-      <progress className="block mt-2 h-1.5 w-full accent-accent" aria-label="Learning steps completed" value={completed} max={concept.chapters.length} />
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{visual.goals.map(goal => <li key={goal}>{goal}</li>)}</ul>
+      <p className="mt-3 text-xs text-muted">{completed} of {steps.length} learning steps marked complete</p>
+      <progress className="block mt-2 h-1.5 w-full accent-accent" aria-label="Learning steps completed" value={completed} max={steps.length} />
     </section>
     {prerequisites}
     {references}
