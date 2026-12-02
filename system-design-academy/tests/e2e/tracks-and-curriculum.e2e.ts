@@ -166,7 +166,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
 
   it('T1-F01-09: Concept lessons show explanations, prerequisites, checks and progression', async () => {
     const concepts = await requireModule<{ CONCEPTS: { slug: string; title: string; chapters: { title: string }[]; sources: { label: string }[] }[] }>('src/content/concepts.ts')
-    for (const slug of ['sw-program', 'ml-evaluation', 'llm-embeddings-rag', 'agent-tools', 'cloud-containers', 'sec-risk-model']) {
+    for (const slug of ['sw-values-functions', 'ml-evaluation', 'llm-embeddings-rag', 'agent-tools', 'cloud-containers', 'sec-risk-model']) {
       const concept = concepts.CONCEPTS.find(item => item.slug === slug)!
       const html = await renderRoute(`/concepts/${slug}`)
       assertRouteRendered(html, `/concepts/${slug}`)
@@ -175,6 +175,30 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(html).toContain('Check your understanding')
       expect(html).toContain(concept.sources[0].label)
       expect(html).toContain('Mark this step complete')
+      expect(html).not.toContain('Interactive lesson walkthrough')
+    }
+  })
+
+  it('Steps through the three Software visual lessons without changing their chapter links', async () => {
+    const lessons = [
+      ['sw-program', 'The file exists', 'Missing API URL', 'analysis'],
+      ['sw-api-contracts', 'A client depends on more than a URL', 'Replace the old field', 'apply'],
+      ['sw-distributed', 'One logical record', 'Accept locally', 'analysis'],
+    ]
+    for (const [slug, opening, choice, chapter] of lessons) {
+      const route = `/concepts/${slug}`
+      const first = await renderRoute(route)
+      assertRouteRendered(first, route)
+      expect(first).toContain('Interactive lesson walkthrough')
+      expect(first).toContain('Current step diagram')
+      expect(first).toContain(opening)
+      expect(first).toContain('Step 1 of 5')
+      expect(first).toContain('Mark this step complete')
+      expect(await renderRoute(`${route}#${chapter}`)).toContain(choice)
+      const final = await renderRoute(`${route}#check`)
+      expect(final).toContain('Check your understanding')
+      expect(final).toContain('End of walkthrough')
+      expect(final).toContain('References and next steps')
     }
   })
 
