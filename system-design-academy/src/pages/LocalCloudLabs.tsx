@@ -62,6 +62,7 @@ type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
 type RunnerHealth = { sessions: number; activeLabId?: string | null; starting?: boolean; catalogLabs?: boolean }
 
 const RUNNER = 'http://127.0.0.1:47821'
+const LOCAL_CATALOG = 'http://127.0.0.1:47822/local-cloud-labs'
 const DESKTOP_DOWNLOAD = 'https://github.com/nishantabanik/system-design-academy/releases/latest'
 const RUNTIME_OPTIONS: { name: string; url: string; engine: string; note: string }[] = [
   { name: 'Docker Desktop', url: 'https://www.docker.com/products/docker-desktop/', engine: 'docker', note: 'Available for Windows, macOS, and Linux.' },
@@ -121,12 +122,12 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
     </div>
     <div className="space-y-1">
       <div className="font-semibold">1. Lab helper · {helperStatus}</div>
-      {helperOnline === false && <p className="text-warn">This browser is not connected to the Academy lab helper. Installing Docker Desktop or Podman Desktop alone cannot start containers from a website; a customer installer for the helper is not available in this build.</p>}
+      {helperOnline === false && <p className="text-warn">Start the Academy lab helper, then check again. From a source checkout, run <code>npm run lab:browser</code>, or keep the Academy desktop app running. If your browser asks, allow local network access for this site. You can also use the <a className="underline" href={LOCAL_CATALOG}>local browser catalog</a> once it’s running.</p>}
     </div>
     <div className="space-y-2">
       <div className="font-semibold">2. Install one runtime</div>
       <ul className="space-y-2">
-        {RUNTIME_OPTIONS.map(option => {
+        {RUNTIME_OPTIONS.filter(option => !runtime || runtime.engines.some(engine => engine.id === option.engine)).map(option => {
           const engine = runtime?.engines.find(e => e.id === option.engine)
           const status = !engine ? '' : engine.running ? 'Detected and running' : engine.installed ? 'Installed, not running. Start it.' : 'Not installed'
           return <li key={option.name} className="rounded-lg border border-line bg-surface-2 p-3">
@@ -139,7 +140,7 @@ function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStat
         })}
       </ul>
     </div>
-    {helperOnline && !runtime?.ready && <p className="text-warn">No supported runtime is running yet. Start Podman Desktop (or Docker Desktop), then check again.</p>}
+    {helperOnline && !runtime?.ready && <p className="text-warn">Start {runtime?.engines[0]?.name ?? 'your container engine'}, then check again.</p>}
     <div className="flex flex-wrap items-center gap-3">
       <button className="btn btn-ghost text-sm" onClick={onCheck}>Check again</button>
       <span className="text-xs text-muted">After a runtime is detected, choose Start lab.</span>
@@ -160,7 +161,7 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
   const activeRuntime = runtime?.engines.find(engine => engine.running)
   const checkRuntime = useCallback(async () => {
     try {
-      const response = await fetch(`${RUNNER}/runtime`)
+      const response = await fetch(`${RUNNER}/runtime`, { signal: AbortSignal.timeout(30000) })
       if (!response.ok) throw new Error(`Runner returned ${response.status}`)
       setRuntime(await response.json() as RuntimeStatus)
       setHelperOnline(true)
@@ -366,8 +367,14 @@ const CLEANUP_COMMANDS: Record<string, string> = {
         {!session ? <div className="flex flex-wrap items-center gap-2">
           {activeRuntime && helperOnline
             ? <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker Desktop detected'}</span>
-            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">Please install <a className="underline" href={RUNTIME_OPTIONS[1].url} target="_blank" rel="noopener noreferrer">Podman Desktop</a> or <a className="underline" href={RUNTIME_OPTIONS[0].url} target="_blank" rel="noopener noreferrer">Docker Desktop</a> to start this lab.</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('Install Podman Desktop or Docker Desktop to start this lab. Once it is running, this page will show it as detected.') } else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">{helperOnline ? 'Container engine not ready' : 'Academy lab helper not connected'}</span>}
+          <button className="btn btn-primary" onClick={() => {
+            if (runtime?.ready) void start()
+            else {
+              setWantStart(true)
+              void checkRuntime()
+            }
+          }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for lab setup…' : 'Start lab'}</button>
         </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open provider console</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
@@ -513,7 +520,7 @@ export default function LocalCloudLabs() {
               <li>Install one of the container apps above and wait for its engine to start.</li>
               <li>Expand <strong>Basic Labs</strong>, select <strong>Open lab</strong>, then select <strong>Start lab</strong> in the workspace.</li>
             </ol>
-            <p className="text-warn">The hosted page still requires the Academy lab helper to be installed and running on your computer. Web browsers cannot start containers directly, and a customer installer for this helper is not available yet.</p>
+            <p>For browser use, start the Academy lab helper with <code>npm run lab:browser</code> from a source checkout or keep the Academy desktop app running. If the hosted catalog can’t reach the helper, open the <a className="text-accent underline" href={LOCAL_CATALOG}>local browser catalog</a>.</p>
             <p>Labs use isolated emulators and fake credentials only. Never enter real cloud credentials.</p>
           </div>
         </details>

@@ -30,6 +30,13 @@ The frontend is a static SPA, but API-backed features also require serverless AP
 
 ## Cloud lab safety and readiness
 
+Start Docker Desktop or Podman first. Then use either workspace:
+
+- **Browser:** From this checkout, run `npm ci` and `npm run lab:browser`. Open `http://127.0.0.1:47822/local-cloud-labs` in your browser. The command starts the local site and the lab helper without Electron. You can also use the hosted catalog while that helper runs; if prompted, allow local network access for the Academy site. If the hosted site can’t connect, use the local browser URL.
+- **Desktop:** From this checkout, run `npm ci` and `npm run electron:start`. The desktop app starts the same helper and serves the catalog on the same local URL, which you can also open in a browser. Stop a lab before switching which program runs the helper; run only one helper at a time.
+
+If Podman is installed, the helper uses it without running Docker checks. It uses `podman-compose` directly (or runs it through `uv`). Set `SDA_LAB_RUNTIME=podman` when starting either mode to stay on Podman even if its CLI is unavailable. On a computer with both engines, users who want Docker can explicitly set `SDA_LAB_RUNTIME=docker`.
+
 Cloud labs use isolated provider emulators, not real AWS, Azure, or Google Cloud resources. Never enter real provider credentials. Start one provider stack at a time, delete lab resources before stopping the stack, then run the displayed stop command. All 90 exercises now open an interactive workspace with their Terraform starter. For the 87 expanded exercises, the workspace check confirms Terraform resources are present; learners must also complete the exercise-specific checks shown in the guide. Only the original three exercises have end-to-end workflow verification. Draft means available to inspect and test, not verified or production-ready. See [Cloud lab status](.10x/status.md) for the current verification boundary.
 
 ## Features
