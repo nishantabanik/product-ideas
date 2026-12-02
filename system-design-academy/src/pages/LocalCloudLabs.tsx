@@ -57,9 +57,9 @@ function IaCCard({ label, value }: { label: string; value: LocalIaCPath }) {
 
 type LabSession = { id: string; token: string; challenge: string; files: string[] }
 type RunnerResult = { code?: number; output?: string; passed?: boolean; message?: string; error?: string; path?: string; bytes?: number }
-type RuntimeEngine = { id: string; name: string; installed: boolean; running: boolean; note?: string; error?: string }
+type RuntimeEngine = { id: string; name: string; installed: boolean; running: boolean; note?: string }
 type RuntimeStatus = { ready: boolean; engines: RuntimeEngine[] }
-type RunnerHealth = { sessions: number; activeLabId?: string | null; starting?: boolean; catalogLabs?: boolean; runtimeSetup?: boolean }
+type RunnerHealth = { sessions: number; activeLabId?: string | null; starting?: boolean; catalogLabs?: boolean }
 
 const RUNNER = 'http://127.0.0.1:47821'
 const DESKTOP_DOWNLOAD = 'https://github.com/nishantabanik/system-design-academy/releases/latest'
@@ -71,13 +71,11 @@ const RUNTIME_OPTIONS: { name: string; url: string; engine: string; note: string
 async function getRunnerHealth(signal: AbortSignal): Promise<RunnerHealth> {
   const response = await fetch(`${RUNNER}/health`, { signal })
   if (!response.ok) throw new Error('Could not check the Academy lab helper.')
-  const health = await response.json()
-  if (typeof health.sessions !== 'number') throw new Error('Invalid Academy helper response')
-  return health
+  return response.json()
 }
 
 function CatalogSessionNotice() {
-  const [health, setHealth] = useState<RunnerHealth | null>()
+  const [health, setHealth] = useState<RunnerHealth | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -101,7 +99,6 @@ function CatalogSessionNotice() {
 
   const active = LOCAL_CLOUD_LABS.find(lab => lab.id === health?.activeLabId)
   return <div role="status" aria-live="polite">
-    {health === null && <div className="card p-4 text-sm space-y-2"><HelperConnectionHelp /></div>}
     {health && (health.sessions > 0 || health.starting) && <div className="card border-warn p-4 text-sm">
       <p className="font-semibold text-warn">
         {active ? `Active lab: ${active.title}` : health.starting && !health.sessions ? 'A lab is starting' : 'A cloud lab session is active'}
@@ -109,26 +106,14 @@ function CatalogSessionNotice() {
       <p className="mt-1 text-muted">Lab sessions use system resources. Stop the active lab when you’re done before starting another.</p>
       {active && <Link className="mt-2 inline-block text-accent underline" to={`/labs/local-cloud/run/${active.id}`} target="_blank" rel="noopener noreferrer">Open active lab</Link>}
     </div>}
-    {health && !health.runtimeSetup && <p className="mt-2 text-sm text-warn">
-      Your Academy lab helper needs an update for the latest lab launch fixes. <a className="underline" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">Get the latest desktop app</a> or restart the helper from an updated checkout.
+    {health && !health.catalogLabs && <p className="mt-2 text-sm text-warn">
+      Your Academy lab helper needs an update to launch the full catalog. <a className="underline" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">Get the latest desktop app</a> or restart the helper from an updated checkout.
     </p>}
   </div>
 }
 
-function HelperConnectionHelp() {
-  return <>
-    <p className="text-warn">The Academy lab helper is not connected. Docker Desktop alone does not connect this website to your computer.</p>
-    <p>Open the Academy desktop app and keep it running, then check again. You can also run labs directly in the desktop app.</p>
-    <div className="flex flex-wrap gap-2">
-      <a className="btn btn-primary text-sm" href="sysdesignacademy://labs">Open Academy desktop app</a>
-      <a className="btn btn-ghost text-sm" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">Download desktop app</a>
-    </div>
-    <p className="text-muted">If the app is already running, allow this site’s local network access in your browser’s site permissions. On managed computers, ask IT to approve the app and local connections; do not disable security protections.</p>
-  </>
-}
-
-export function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStatus | null; helperOnline: boolean | null; onCheck: () => void }) {
-  const helperStatus = helperOnline === null ? 'checking…' : helperOnline ? 'connected' : 'not connected'
+function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: RuntimeStatus | null; helperOnline: boolean | null; onCheck: () => void }) {
+  const helperStatus = helperOnline === null ? 'checking…' : helperOnline ? 'connected' : 'not running'
   return <section className="rounded-xl border border-line bg-surface p-4 space-y-4 text-sm" aria-label="Set up a local container runtime">
     <div className="space-y-1">
       <h4 className="font-semibold">Set up a local container runtime</h4>
@@ -136,7 +121,7 @@ export function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: Runt
     </div>
     <div className="space-y-1">
       <div className="font-semibold">1. Lab helper · {helperStatus}</div>
-      {helperOnline === false && <HelperConnectionHelp />}
+      {helperOnline === false && <p className="text-warn">This browser is not connected to the Academy lab helper. Installing Docker Desktop or Podman Desktop alone cannot start containers from a website; a customer installer for the helper is not available in this build.</p>}
     </div>
     <div className="space-y-2">
       <div className="font-semibold">2. Install one runtime</div>
@@ -150,7 +135,6 @@ export function RuntimeSetup({ runtime, helperOnline, onCheck }: { runtime: Runt
               {status && <span className={`chip text-[10px] ${engine?.running ? 'text-ok' : ''}`}>{status}</span>}
             </div>
             <p className="text-xs text-muted mt-1">{option.note}</p>
-            {engine?.error && engine.installed && <details className="mt-2 text-xs"><summary className="cursor-pointer">Runtime diagnostics</summary><pre className="mt-2 whitespace-pre-wrap break-words">{engine.error}</pre></details>}
           </li>
         })}
       </ul>
@@ -174,22 +158,16 @@ function InteractiveLab({ lab }: { lab: LocalCloudLab }) {
   const [helperOnline, setHelperOnline] = useState<boolean | null>(null)
   const [wantStart, setWantStart] = useState(false)
   const activeRuntime = runtime?.engines.find(engine => engine.running)
-  const checkingRuntime = useRef(false)
   const checkRuntime = useCallback(async () => {
-    if (checkingRuntime.current) return
-    checkingRuntime.current = true
-    let connected = false
     try {
-      await getRunnerHealth(AbortSignal.timeout(3000))
-      connected = true
-      setHelperOnline(true)
-      const response = await fetch(`${RUNNER}/runtime`, { signal: AbortSignal.timeout(15000) })
+      const response = await fetch(`${RUNNER}/runtime`)
       if (!response.ok) throw new Error(`Runner returned ${response.status}`)
       setRuntime(await response.json() as RuntimeStatus)
+      setHelperOnline(true)
     } catch {
       setRuntime(null)
-      setHelperOnline(connected)
-    } finally { checkingRuntime.current = false }
+      setHelperOnline(false)
+    }
   }, [])
   useEffect(() => {
     if (session) return
@@ -388,8 +366,8 @@ const CLEANUP_COMMANDS: Record<string, string> = {
         {!session ? <div className="flex flex-wrap items-center gap-2">
           {activeRuntime && helperOnline
             ? <span role="status" className="chip text-xs text-ok">{activeRuntime.id === 'podman' ? 'Podman Desktop detected' : 'Docker Desktop detected'}</span>
-            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">{helperOnline ? 'Container engine not ready — see setup below.' : 'Academy lab helper not connected — see setup below.'}</span>}
-          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('Open the Academy desktop app and keep it running, then check again. Installing Docker alone cannot connect the lab helper.') } else if (runtime?.ready) void start(); else { setWantStart(true); setOutput('Waiting for the container engine. Open Docker Desktop or Podman Desktop and wait for its engine to finish starting.') } }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
+            : helperOnline !== null && <span role="status" className="chip text-xs text-warn">Please install <a className="underline" href={RUNTIME_OPTIONS[1].url} target="_blank" rel="noopener noreferrer">Podman Desktop</a> or <a className="underline" href={RUNTIME_OPTIONS[0].url} target="_blank" rel="noopener noreferrer">Docker Desktop</a> to start this lab.</span>}
+          <button className="btn btn-primary" onClick={() => { if (helperOnline === false) { setPassed(false); setOutput('Install Podman Desktop or Docker Desktop to start this lab. Once it is running, this page will show it as detected.') } else if (runtime?.ready) void start(); else setWantStart(true) }} disabled={busy}><Play size={15} /> {wantStart && !runtime?.ready ? 'Waiting for runtime…' : 'Start lab'}</button>
         </div>
           : <div className="flex flex-wrap gap-2"><a className="btn btn-ghost" href={`http://localhost:4500/console/${lab.provider}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/> Open provider console</a><button className="btn btn-ghost" onClick={() => void checkWork()} disabled={busy || !sessionChecked}><CheckCircle2 size={15} /> Verify task</button><button className="btn btn-ghost" onClick={() => void cleanLab()} disabled={busy || !sessionChecked}>Clean up</button><button className="btn btn-ghost" onClick={() => void stop()} disabled={busy || !sessionChecked}><Square size={15} /> Stop</button></div>}
       </div>
@@ -535,7 +513,7 @@ export default function LocalCloudLabs() {
               <li>Install one of the container apps above and wait for its engine to start.</li>
               <li>Expand <strong>Basic Labs</strong>, select <strong>Open lab</strong>, then select <strong>Start lab</strong> in the workspace.</li>
             </ol>
-            <p className="text-warn">Install and open the <a className="underline" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">Academy desktop app</a> as well as your container runtime. The app includes the lab helper; keep the app running while using the hosted page.</p>
+            <p className="text-warn">The hosted page still requires the Academy lab helper to be installed and running on your computer. Web browsers cannot start containers directly, and a customer installer for this helper is not available yet.</p>
             <p>Labs use isolated emulators and fake credentials only. Never enter real cloud credentials.</p>
           </div>
         </details>
