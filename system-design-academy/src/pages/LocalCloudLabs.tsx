@@ -451,23 +451,6 @@ function LabDetails({ lab }: { lab: LocalCloudLab }) {
       </section>
 
       <InteractiveLab lab={lab} />
-
-      <section className="card p-5 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-lg font-semibold">GUI path</h3>
-          <span className="chip text-[10px]">{lab.gui.status}</span>
-        </div>
-        <ol className="list-decimal pl-5 space-y-2 text-sm text-muted">{lab.gui.steps.map(step => <li key={step}>{step}</li>)}</ol>
-      </section>
-
-      <section className="card p-5 space-y-4">
-        <IaCCard label="Terraform" value={lab.terraform} />
-      </section>
-
-      {lab.notes.length > 0 && <section className="card p-5 space-y-2">
-        <h3 className="font-semibold">Compatibility notes</h3>
-        <ul className="list-disc pl-5 space-y-1 text-sm text-muted">{lab.notes.map(note => <li key={note}>{note}</li>)}</ul>
-      </section>}
     </div>
   )
 }

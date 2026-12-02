@@ -1020,7 +1020,9 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(workspace).toContain('The lab helper checks Podman Desktop or Docker')
       expect(workspace).not.toContain('npm run lab:runner')
       expect(workspace).toContain('Start lab')
-      expect(workspace).toContain('GUI path')
+      expect(workspace).not.toContain('GUI path')
+      expect(workspace).not.toMatch(/<h3\b[^>]*>Terraform<\/h3>/)
+      expect(workspace).not.toContain('Compatibility notes')
       expect(workspace).not.toContain('30 labs')
     }
   })
