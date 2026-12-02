@@ -43,9 +43,7 @@
         "to": "labs/local-cloud"
       }
     ],
-    "asarUnpack": [
-      "node_modules/node-pty/**/*"
-    ],
+    "asar": false,
     "mac": {
       "target": "dmg",
       "category": "public.app-category.education"

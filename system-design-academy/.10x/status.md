@@ -49,5 +49,6 @@
 
 - The website now distinguishes an unreachable helper from an installed/stopped container engine and links to the desktop app that supplies the helper. Browser local-network and managed-device permissions remain required.
 - Desktop v0.0.4 registers a fixed lab-launch URL, prevents duplicate instances, reports startup errors, adds standard CLI install locations to PATH, and preserves the Docker configuration used during detection when launching the lab.
+- The packaged ESM helper failed to resolve from ASAR in the desktop smoke check. Desktop app files now use a normal filesystem layout; CI starts the actual packaged helper with each platform's Electron runtime before publishing.
 - Regression coverage includes setup messages, Windows/macOS PATH handling, protocol validation, and the runner HTTP start/stop flow with an emulated container engine. This does not establish live Windows Docker or all-90 service-workflow compatibility.
 - Apple signing/notarization is supported in the installer workflow but requires owner-supplied certificate/account secrets. Without them the macOS app remains unsigned; organisational approval cannot be bypassed in code.

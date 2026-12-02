@@ -92,6 +92,24 @@ jobs:
               spctl --assess --type execute "$app"
             done
           fi
+      - name: Smoke-test the packaged lab helper
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              resources="release/mac-arm64/System Design Academy.app/Contents/Resources"
+              executable="release/mac-arm64/System Design Academy.app/Contents/MacOS/System Design Academy"
+              ;;
+            Windows)
+              resources=release/win-unpacked/resources
+              executable="release/win-unpacked/System Design Academy.exe"
+              ;;
+            Linux)
+              resources=release/linux-unpacked/resources
+              executable=release/linux-unpacked/system-design-academy
+              ;;
+          esac
+          ELECTRON_RUN_AS_NODE=1 "$executable" scripts/check-desktop-helper.mjs "$resources"
       - name: Verify installer and updater files
         shell: bash
         run: |
