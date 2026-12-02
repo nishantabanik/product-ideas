@@ -9,6 +9,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn as spawnPty } from 'node-pty'
 import { WebSocket, WebSocketServer } from 'ws'
+import { runtimeEnvironment, composeEnvironment } from './lab-runtime-environment.mjs'
+
+process.env = runtimeEnvironment(process.env, process.platform, homedir())
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LAB_DIR = process.env.SDA_LAB_DIR || path.join(APP_DIR, 'public/labs/local-cloud')
@@ -326,11 +329,15 @@ async function hasCommand(bin) {
 
 /** Reports which container runtimes are installed and running on this computer. Only fixed commands run here. */
 async function detectRuntime() {
-  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
-  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
+  const [docker, podman] = await Promise.all([
+    run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 }),
+    run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 }),
+  ])
+  const dockerRunning = docker.code === 0
+  const podmanRunning = podman.code === 0
   const engines = [
-    { id: 'docker', name: 'Docker-compatible engine (Docker Desktop, Rancher Desktop, OrbStack or Colima)', installed: dockerRunning || await hasCommand('docker'), running: dockerRunning },
-    { id: 'podman', name: 'Podman (Podman Desktop or the podman CLI)', installed: podmanRunning || await hasCommand('podman'), running: podmanRunning },
+    { id: 'docker', name: 'Docker-compatible engine (Docker Desktop, Rancher Desktop, OrbStack or Colima)', installed: dockerRunning || await hasCommand('docker'), running: dockerRunning, ...(!dockerRunning ? { error: docker.output.trim().slice(0, 1000) } : {}) },
+    { id: 'podman', name: 'Podman (Podman Desktop or the podman CLI)', installed: podmanRunning || await hasCommand('podman'), running: podmanRunning, ...(!podmanRunning ? { error: podman.output.trim().slice(0, 1000) } : {}) },
     { id: 'kind', name: 'Kind', installed: await hasCommand('kind'), running: false, note: 'Kind runs Kubernetes inside Docker or Podman. Labs use the Docker or Podman engine above.' },
     { id: 'k3s', name: 'k3s', installed: await hasCommand('k3s'), running: false, note: 'Labs cannot run on k3s alone yet. Use Docker Desktop, Rancher Desktop or Podman.' },
   ]
@@ -356,12 +363,13 @@ async function selectCompose() {
 }
 
 async function authEnv() {
+  if (compose?.bin === 'docker') return composeEnvironment(process.env, 'docker')
   if (!dockerConfigDir) {
     dockerConfigDir = await mkdir(path.join(tmpdir(), `sda-lab-runner-${process.pid}`), { recursive: true }).then(() => path.join(tmpdir(), `sda-lab-runner-${process.pid}`, 'docker-config'))
     await mkdir(dockerConfigDir, { recursive: true })
     await writeFile(path.join(dockerConfigDir, 'config.json'), '{"auths":{}}\n', { mode: 0o600 })
   }
-  return { ...process.env, DOCKER_CONFIG: dockerConfigDir }
+  return composeEnvironment(process.env, compose?.bin, dockerConfigDir)
 }
 
 function composeArgs(session, args) {
@@ -564,7 +572,7 @@ async function route(req, res) {
   const url = new URL(req.url ?? '/', `http://localhost:${PORT}`)
   if (url.pathname === '/health' && req.method === 'GET') {
     const active = sessions.values().next().value
-    json(res, 200, { ok: true, sessions: sessions.size, activeLabId: active?.labId ?? null, starting, catalogLabs: true }, corsHeaders(origin))
+    json(res, 200, { ok: true, sessions: sessions.size, activeLabId: active?.labId ?? null, starting, catalogLabs: true, runtimeSetup: true }, corsHeaders(origin))
     return
   }
   if (url.pathname === '/runtime' && req.method === 'GET') { json(res, 200, await detectRuntime(), corsHeaders(origin)); return }
@@ -681,10 +689,14 @@ async function attachTerminal(session, ws) {
 }
 
 server.on('error', err => { console.error(err); process.exitCode = 1 })
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`SysDesignAcademy cloud lab runner listening at http://127.0.0.1:${PORT}`)
-  console.log(`Allowed Academy origins: ${[...ALLOWED_ORIGINS].join(', ')}`)
-  console.log('Catalog lab configurations run inside disposable provider toolboxes.')
+await new Promise((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`SysDesignAcademy cloud lab runner listening at http://127.0.0.1:${PORT}`)
+    console.log(`Allowed Academy origins: ${[...ALLOWED_ORIGINS].join(', ')}`)
+    console.log('Catalog lab configurations run inside disposable provider toolboxes.')
+    resolve()
+  })
 })
 
 async function shutdown() {

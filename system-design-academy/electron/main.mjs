@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isNewerVersion } from './update-version.mjs'
+import { isLabProtocolUrl } from './lab-protocol.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = app.isPackaged ? process.resourcesPath : path.resolve(here, '..')
@@ -39,6 +40,14 @@ async function serveUi() {
 }
 
 async function startLabHelper() {
+  try {
+    const response = await fetch('http://127.0.0.1:47821/health', {
+      headers: { origin: UI_ORIGIN }, signal: AbortSignal.timeout(1500),
+    })
+    if (response.ok && (await response.json()).runtimeSetup) return
+  } catch {
+    // No existing helper; start the bundled one below.
+  }
   process.env.SDA_LAB_ALLOWED_ORIGINS = [UI_ORIGIN, process.env.SDA_LAB_ALLOWED_ORIGINS].filter(Boolean).join(',')
   process.env.SDA_LAB_DIR = labDir
   await import(new URL('../scripts/local-lab-runner.mjs', import.meta.url))
@@ -119,17 +128,41 @@ async function checkForWindowsOrLinuxUpdate() {
   if (install.response === 0) autoUpdater.quitAndInstall()
 }
 
-app.whenReady().then(async () => {
-  await serveUi()
-  await startLabHelper()
-  await createWindow()
-  if (app.isPackaged) {
-    if (process.platform === 'darwin') void checkForMacUpdate()
-    else if (process.platform === 'win32' || process.env.APPIMAGE) {
-      void checkForWindowsOrLinuxUpdate().catch((error) => console.warn('App update failed:', error.message))
-    }
+function focusAcademy() {
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  } else if (app.isReady()) {
+    void createWindow().catch(error => dialog.showErrorBox('Could not open Academy', error.message))
   }
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow() })
-})
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => focusAcademy())
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    if (isLabProtocolUrl(url)) focusAcademy()
+  })
+  app.whenReady().then(async () => {
+    if (app.isPackaged) app.setAsDefaultProtocolClient('sysdesignacademy')
+    await serveUi()
+    await startLabHelper()
+    await createWindow()
+    if (app.isPackaged) {
+      if (process.platform === 'darwin') void checkForMacUpdate()
+      else if (process.platform === 'win32' || process.env.APPIMAGE) {
+        void checkForWindowsOrLinuxUpdate().catch((error) => console.warn('App update failed:', error.message))
+      }
+    }
+    app.on('activate', () => focusAcademy())
+  }).catch(error => {
+    dialog.showErrorBox('Academy could not start', `The local lab helper could not start. Close any older Academy app or helper, then reopen the app.\n\n${error.message}`)
+    app.quit()
+  })
+}
 
 app.on('window-all-closed', () => { app.quit() })
