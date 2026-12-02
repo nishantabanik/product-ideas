@@ -1,7 +1,7 @@
 {
   "name": "system-design-academy",
   "private": true,
-  "version": "0.0.4",
+  "version": "0.0.3",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -23,14 +23,12 @@
   "build": {
     "appId": "com.sysdesignacademy.app",
     "productName": "System Design Academy",
-    "protocols": [{ "name": "Academy Cloud Labs", "schemes": ["sysdesignacademy"] }],
     "directories": {
       "output": "release"
     },
     "files": [
       "electron/**/*",
       "scripts/local-lab-runner.mjs",
-      "scripts/lab-runtime-environment.mjs",
       "package.json"
     ],
     "extraResources": [
@@ -43,7 +41,9 @@
         "to": "labs/local-cloud"
       }
     ],
-    "asar": false,
+    "asarUnpack": [
+      "node_modules/node-pty/**/*"
+    ],
     "mac": {
       "target": "dmg",
       "category": "public.app-category.education"
