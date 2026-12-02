@@ -130,6 +130,9 @@ app.whenReady().then(async () => {
     }
   }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow() })
+}).catch(error => {
+  dialog.showErrorBox('Academy could not start', `Could not start the local lab service. If a standalone Academy helper or browser lab server is open, close it before starting the desktop app.\n\n${error.message}`)
+  app.quit()
 })
 
 app.on('window-all-closed', () => { app.quit() })

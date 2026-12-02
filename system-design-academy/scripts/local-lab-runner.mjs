@@ -21,6 +21,7 @@ const COMMAND_TIMEOUT = 10 * 60_000
 const ALLOWED_ORIGINS = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'http://127.0.0.1:47822',
   'https://system-design-academy.pages.dev',
   ...(process.env.SDA_LAB_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean),
 ])
@@ -241,6 +242,19 @@ await restoreSessions()
 let compose
 let dockerConfigDir
 
+// Desktop launches may have a shorter PATH than the user's shell.
+const runtimeEnv = { ...process.env }
+const pathKey = Object.keys(runtimeEnv).find(key => process.platform === 'win32' && key.toLowerCase() === 'path') ?? 'PATH'
+const runtimePaths = process.platform === 'win32' ? [
+  path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Docker', 'Docker', 'resources', 'bin'),
+  path.join(process.env.ProgramFiles || 'C:\\Program Files', 'RedHat', 'Podman'),
+] : [
+  '/usr/local/bin', '/opt/homebrew/bin', '/opt/podman/bin',
+  '/Applications/Docker.app/Contents/Resources/bin',
+  path.join(homedir(), '.docker', 'bin'), path.join(homedir(), '.local', 'bin'),
+]
+runtimeEnv[pathKey] = [runtimeEnv[pathKey], ...runtimePaths].filter(Boolean).join(path.delimiter)
+
 const json = (res, status, value, extraHeaders = {}) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders })
   res.end(JSON.stringify(value))
@@ -301,7 +315,7 @@ async function body(req) {
 
 function run(bin, args, options = {}) {
   return new Promise(resolve => {
-    const child = spawn(bin, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(bin, args, { cwd: options.cwd, env: options.env ?? runtimeEnv, stdio: ['ignore', 'pipe', 'pipe'] })
     let output = ''
     let truncated = false
     const append = chunk => {
@@ -324,44 +338,45 @@ async function hasCommand(bin) {
   return (await run(finder, [bin], { timeout: 3_000 })).code === 0
 }
 
-/** Reports which container runtimes are installed and running on this computer. Only fixed commands run here. */
 async function detectRuntime() {
-  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
-  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
-  const engines = [
-    { id: 'docker', name: 'Docker-compatible engine (Docker Desktop, Rancher Desktop, OrbStack or Colima)', installed: dockerRunning || await hasCommand('docker'), running: dockerRunning },
-    { id: 'podman', name: 'Podman (Podman Desktop or the podman CLI)', installed: podmanRunning || await hasCommand('podman'), running: podmanRunning },
-    { id: 'kind', name: 'Kind', installed: await hasCommand('kind'), running: false, note: 'Kind runs Kubernetes inside Docker or Podman. Labs use the Docker or Podman engine above.' },
-    { id: 'k3s', name: 'k3s', installed: await hasCommand('k3s'), running: false, note: 'Labs cannot run on k3s alone yet. Use Docker Desktop, Rancher Desktop or Podman.' },
-  ]
-  return { ready: dockerRunning || podmanRunning, engines }
+  // Never probe Docker when Podman is installed, even when its machine is off.
+  const preference = process.env.SDA_LAB_RUNTIME
+  const podman = preference === 'podman' || (preference !== 'docker' && await hasCommand('podman'))
+  const id = podman ? 'podman' : 'docker'
+  const name = podman ? 'Podman Desktop' : 'Docker-compatible engine'
+  const installed = await hasCommand(id)
+  const format = podman ? '{{.Version.Version}}' : '{{.ServerVersion}}'
+  const running = installed && (await run(id, ['info', '--format', format], { timeout: 8_000 })).code === 0
+  return { ready: running, engines: [{ id, name, installed, running }] }
 }
 
 async function selectCompose() {
   if (compose) return compose
-  const dockerRunning = (await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 8_000 })).code === 0
-  const podmanRunning = (await run('podman', ['info', '--format', '{{.Version.Version}}'], { timeout: 8_000 })).code === 0
-  const candidates = [
-    ...(dockerRunning ? [{ bin: 'docker', prefix: ['compose'] }] : []),
-    ...(podmanRunning ? [
-      { bin: 'podman', prefix: ['compose'] },
-      { bin: 'uvx', prefix: ['--from', 'podman-compose==1.6.0', 'podman-compose'] },
-    ] : []),
-  ]
+  const { engines: [engine] } = await detectRuntime()
+  if (!engine.running) throw new Error(`Start ${engine.name}, then try again.`)
+  // `podman compose` can delegate to Docker Compose; use Podman Compose directly.
+  const candidates = engine.id === 'podman' ? [
+    { bin: 'podman-compose', prefix: [] },
+    { bin: 'uvx', prefix: ['--from', 'podman-compose==1.6.0', 'podman-compose'] },
+  ] : [{ bin: 'docker', prefix: ['compose'] }]
   for (const candidate of candidates) {
     const result = await run(candidate.bin, [...candidate.prefix, 'version'], { timeout: 15_000 })
     if (result.code === 0) { compose = candidate; return compose }
   }
-  throw new Error('Install Docker Desktop or Podman Desktop. For Podman, install uv so the Academy can run podman-compose for you.')
+  throw new Error(engine.id === 'podman'
+    ? 'Install podman-compose or uv to start labs with Podman.'
+    : 'Enable Docker Compose to start labs with Docker.')
 }
 
 async function authEnv() {
+  // Compose must use the same Docker context and CLI plugin configuration as detection.
+  if (compose.bin === 'docker') return runtimeEnv
   if (!dockerConfigDir) {
     dockerConfigDir = await mkdir(path.join(tmpdir(), `sda-lab-runner-${process.pid}`), { recursive: true }).then(() => path.join(tmpdir(), `sda-lab-runner-${process.pid}`, 'docker-config'))
     await mkdir(dockerConfigDir, { recursive: true })
     await writeFile(path.join(dockerConfigDir, 'config.json'), '{"auths":{}}\n', { mode: 0o600 })
   }
-  return { ...process.env, DOCKER_CONFIG: dockerConfigDir }
+  return { ...runtimeEnv, DOCKER_CONFIG: dockerConfigDir }
 }
 
 function composeArgs(session, args) {
@@ -680,12 +695,13 @@ async function attachTerminal(session, ws) {
   })
 }
 
-server.on('error', err => { console.error(err); process.exitCode = 1 })
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`SysDesignAcademy cloud lab runner listening at http://127.0.0.1:${PORT}`)
-  console.log(`Allowed Academy origins: ${[...ALLOWED_ORIGINS].join(', ')}`)
-  console.log('Catalog lab configurations run inside disposable provider toolboxes.')
+await new Promise((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(PORT, '127.0.0.1', resolve)
 })
+console.log(`SysDesignAcademy cloud lab runner listening at http://127.0.0.1:${server.address().port}`)
+console.log(`Allowed Academy origins: ${[...ALLOWED_ORIGINS].join(', ')}`)
+console.log('Catalog lab configurations run inside disposable provider toolboxes.')
 
 async function shutdown() {
   for (const session of sessions.values()) await stopSession(session)

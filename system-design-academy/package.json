@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "lab:runner": "node scripts/local-lab-runner.mjs",
+    "lab:browser": "npm run build && node scripts/browser-local-labs.mjs",
     "electron:start": "npm run build && electron .",
     "electron:build": "npm run build && electron-builder",
     "dev:labs": "node scripts/dev-local-labs.mjs",
@@ -41,9 +42,7 @@
         "to": "labs/local-cloud"
       }
     ],
-    "asarUnpack": [
-      "node_modules/node-pty/**/*"
-    ],
+    "asar": false,
     "mac": {
       "target": "dmg",
       "category": "public.app-category.education"
