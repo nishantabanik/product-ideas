@@ -61,7 +61,57 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$(node -p "require('./package.json').version")" = "${RELEASE_TAG#v}"
       - run: npm run build
-      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - run: npm test
+      - name: Build installers (sign and notarize macOS when configured)
+        shell: bash
+        env:
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          flags=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            if [[ -n "$CSC_LINK$CSC_KEY_PASSWORD$APPLE_ID$APPLE_APP_SPECIFIC_PASSWORD$APPLE_TEAM_ID" ]]; then
+              for key in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+                if [[ -z "${!key}" ]]; then
+                  echo "::error::Incomplete macOS signing setup: $key is missing."
+                  exit 1
+                fi
+              done
+              flags+=(--config.forceCodeSigning=true --config.mac.notarize=true)
+            else
+              echo "::warning::macOS signing credentials are not configured. The DMGs are unsigned and can be blocked by Gatekeeper or device policy."
+              # An empty CSC_LINK is treated as a certificate path, not as disabled signing.
+              unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            fi
+          fi
+          npx electron-builder ${{ matrix.args }} --publish never "${flags[@]}"
+          if [[ "$RUNNER_OS" == macOS && -n "$CSC_LINK" ]]; then
+            for app in "release/mac/System Design Academy.app" "release/mac-arm64/System Design Academy.app"; do
+              codesign --verify --deep --strict "$app"
+              spctl --assess --type execute "$app"
+            done
+          fi
+      - name: Smoke-test the packaged lab helper
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              resources="release/mac-arm64/System Design Academy.app/Contents/Resources"
+              executable="release/mac-arm64/System Design Academy.app/Contents/MacOS/System Design Academy"
+              ;;
+            Windows)
+              resources=release/win-unpacked/resources
+              executable="release/win-unpacked/System Design Academy.exe"
+              ;;
+            Linux)
+              resources=release/linux-unpacked/resources
+              executable=release/linux-unpacked/system-design-academy
+              ;;
+          esac
+          ELECTRON_RUN_AS_NODE=1 "$executable" scripts/check-desktop-helper.mjs "$resources"
       - name: Verify installer and updater files
         shell: bash
         run: |

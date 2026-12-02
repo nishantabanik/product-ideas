@@ -18,6 +18,21 @@ The Electron release workflow runs for `v*` tags in the private source repositor
 
 Packaged Windows and Linux apps check for updates at launch, offer to download an available update, then offer **Restart & Install** when ready. The Windows `latest.yml` and `.exe.blockmap` and Linux `latest-linux.yml` support these updates; users only download the installer. Unsigned macOS apps show an update notice and open the release page for manual DMG installation. Users on `v0.0.0` or `v0.0.1` must install `v0.0.2` manually.
 
+### macOS signing and managed computers
+
+The release workflow supports Developer ID signing and Apple notarization. Configure these repository secrets: `MAC_CSC_LINK` (base64 Developer ID Application certificate exported as a password-protected `.p12`), `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`. When configured, both Mac architectures must pass signing, notarization, and Gatekeeper assessment. A partial configuration fails the build. Without these credentials, builds remain unsigned and the workflow warns explicitly; do not describe them as Apple-approved. Never commit certificates or passwords.
+
+An organisation can still block even a signed app. If **Open Anyway** is greyed out or blocked by a management profile, ask IT to approve the app and container runtime. Do not remove the profile or disable Gatekeeper. Browsing the hosted Academy does not require the helper, but running local labs does.
+
+### Lab does not start although Docker is installed
+
+1. Install **and open** the Academy desktop app as well as Docker Desktop or Podman Desktop. The app starts the helper; Docker alone cannot connect the website to your machine. Keep both running. The website's **Open Academy desktop app** link is supported by desktop builds from v0.0.4 onward.
+2. Wait for the container engine to finish starting. In the workspace, use **Check again**. A connected helper with a stopped engine is reported separately from an unreachable helper; expand **Runtime diagnostics** for an installed engine's error.
+3. If using the hosted site, allow its local network connection permission. If it is blocked by browser or organisation policy, use the approved desktop app's own workspace or ask IT. Do not change global browser security flags.
+4. If an older helper owns the local port, close the older app/helper before opening the new app. Do not stop other users' sessions blindly. The main catalog warns about active sessions.
+
+For source checkouts, `npm ci && npm run lab:runner` starts just the helper. It listens on loopback only and accepts the configured Academy origins. Desktop launches add standard CLI install locations to PATH and preserve Docker's existing context/configuration; they do not change Docker settings or cloud credentials.
+
 ## Deploy
 
 | Target | Command | Config |
