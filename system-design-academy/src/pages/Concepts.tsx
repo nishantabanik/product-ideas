@@ -3,7 +3,8 @@ import { BookOpen, CheckCircle2, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import { DIAGRAMS } from '../content/diagrams'
-import { CONCEPTS, CONCEPT_TRACKS, type ConceptLevel, type ConceptTrackId } from '../content/concepts'
+import { CONCEPTS, CONCEPT_TRACKS, conceptSteps, type ConceptLevel, type ConceptTrackId } from '../content/concepts'
+import { VISUAL_CONCEPTS } from '../content/visual-concepts'
 import { useTrackSelection } from '../hooks/useTrackSelection'
 import { useApp } from '../store'
 
@@ -32,8 +33,8 @@ export default function Concepts() {
   }), [track, level, query])
   const levels = level === 'All levels' ? ['Foundations', 'Intermediate', 'Advanced'] as ConceptLevel[] : [level]
   const allTrackLessons = CONCEPTS.filter(concept => concept.track === track)
-  const resume = allTrackLessons.find(concept => concept.chapters.some(chapter => !chaptersRead[`concept/${concept.slug}/${chapter.id}`]))
-  const doneCount = allTrackLessons.filter(concept => concept.chapters.every(chapter => chaptersRead[`concept/${concept.slug}/${chapter.id}`])).length
+  const resume = allTrackLessons.find(concept => conceptSteps(concept).some(step => !chaptersRead[`concept/${concept.slug}/${step.id}`]))
+  const doneCount = allTrackLessons.filter(concept => conceptSteps(concept).every(step => chaptersRead[`concept/${concept.slug}/${step.id}`])).length
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
@@ -72,12 +73,14 @@ export default function Concepts() {
             <div className="flex items-baseline gap-3 mb-3"><h2 className="text-2xl font-bold">{currentLevel}</h2>{currentLevel === 'Foundations' && <span className="chip">Basic to confident</span>}<span className="text-sm text-muted">{group.length} lessons</span></div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {group.map(concept => {
-                const read = concept.chapters.filter(chapter => chaptersRead[`concept/${concept.slug}/${chapter.id}`]).length
+                const steps = conceptSteps(concept)
+                const visual = VISUAL_CONCEPTS[concept.slug]
+                const read = steps.filter(step => chaptersRead[`concept/${concept.slug}/${step.id}`]).length
                 return <Link key={concept.slug} to={`/concepts/${concept.slug}`} className="card p-5 hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
-                  <div className="flex items-center justify-between gap-2"><span className="chip">{concept.level}</span><span className="text-xs text-muted">{read === concept.chapters.length ? <span className="inline-flex items-center gap-1 text-ok"><CheckCircle2 size={13} />Complete</span> : `${read}/${concept.chapters.length} steps`}</span></div>
-                  <h3 className="font-semibold text-lg mt-3">{concept.title}</h3><p className="text-sm text-muted mt-1 line-clamp-3">{concept.summary}</p>
-                  <div className="flex items-center gap-1 text-xs text-accent mt-4"><BookOpen size={13} /> 5 steps · conceptual analysis · practice · check</div>
-                  <div className="h-1 bg-line rounded mt-3"><div className="h-full bg-accent rounded" style={{ width: `${read / concept.chapters.length * 100}%` }} /></div>
+                  <div className="flex items-center justify-between gap-2"><span className="chip">{concept.level}</span><span className="text-xs text-muted">{read === steps.length ? <span className="inline-flex items-center gap-1 text-ok"><CheckCircle2 size={13} />Complete</span> : `${read}/${steps.length} steps`}</span></div>
+                  <h3 className="font-semibold text-lg mt-3">{concept.title}</h3><p className="text-sm text-muted mt-1 line-clamp-3">{visual?.summary ?? concept.summary}</p>
+                  <div className="flex items-center gap-1 text-xs text-accent mt-4"><BookOpen size={13} /> {steps.length} steps · {visual ? 'animated walkthrough' : 'conceptual analysis'} · practice · check</div>
+                  <div className="h-1 bg-line rounded mt-3"><div className="h-full bg-accent rounded" style={{ width: `${read / steps.length * 100}%` }} /></div>
                 </Link>
               })}
             </div>

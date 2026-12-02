@@ -181,20 +181,24 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
 
   it('Steps through the three Software visual lessons without changing their chapter links', async () => {
     const lessons = [
-      ['sw-program', 'The file exists', 'Missing API URL', 'analysis'],
-      ['sw-api-contracts', 'A client depends on more than a URL', 'Replace the old field', 'apply'],
-      ['sw-distributed', 'One logical record', 'Accept locally', 'analysis'],
-    ]
-    for (const [slug, opening, choice, chapter] of lessons) {
+      ['sw-program', 'The file exists', 'Missing API URL', 'analysis', 8, 'memory', 'Put Oslo in working memory'],
+      ['sw-api-contracts', 'The old app expects a price in cents', 'Replace the old field', 'apply', 8, 'two-versions', 'Both phones can be in use at once'],
+      ['sw-distributed', 'Start with one copy of the stock count', 'Accept locally', 'analysis', 9, 'extra-copies', 'Give two more computers a copy'],
+    ] as const
+    const catalog = await renderRoute('/concepts?track=software')
+    expect(catalog).toContain('8 steps · animated walkthrough')
+    expect(catalog).toContain('9 steps · animated walkthrough')
+    for (const [slug, opening, choice, chapter, steps, newChapter, newTitle] of lessons) {
       const route = `/concepts/${slug}`
       const first = await renderRoute(route)
       assertRouteRendered(first, route)
       expect(first).toContain('Interactive lesson walkthrough')
       expect(first).toContain('Current step diagram')
       expect(first).toContain(opening)
-      expect(first).toContain('Step 1 of 5')
+      expect(first).toContain(`Step 1 of ${steps}`)
       expect(first).toContain('Mark this step complete')
       expect(await renderRoute(`${route}#${chapter}`)).toContain(choice)
+      expect(await renderRoute(`${route}#${newChapter}`)).toContain(newTitle)
       const final = await renderRoute(`${route}#check`)
       expect(final).toContain('Check your understanding')
       expect(final).toContain('End of walkthrough')
