@@ -83,6 +83,8 @@ jobs:
               flags+=(--config.forceCodeSigning=true --config.mac.notarize=true)
             else
               echo "::warning::macOS signing credentials are not configured. The DMGs are unsigned and can be blocked by Gatekeeper or device policy."
+              # An empty CSC_LINK is treated as a certificate path, not as disabled signing.
+              unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             fi
           fi
           npx electron-builder ${{ matrix.args }} --publish never "${flags[@]}"
