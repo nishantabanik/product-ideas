@@ -1,6 +1,9 @@
+import { redirect } from "next/navigation";
+import { isAuthed } from "@/lib/auth";
 import { Icon } from "../components/icons";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await isAuthed()) redirect("/");
   const { error } = await searchParams;
   return (
     <div className="login">
