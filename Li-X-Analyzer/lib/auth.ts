@@ -2,6 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 const COOKIE = "lix_session";
+// Temporarily deactivate the login screen so visitors land directly in the app.
+// Set to true to re-enable password authentication.
+const LOGIN_SCREEN_ENABLED = false;
 
 function token() {
   const secret = process.env.SESSION_SECRET;
@@ -32,6 +35,7 @@ export async function clearSession() {
 }
 
 export async function isAuthed() {
+  if (!LOGIN_SCREEN_ENABLED) return true;
   const value = (await cookies()).get(COOKIE)?.value;
   if (!value) return false;
   const a = Buffer.from(value);
