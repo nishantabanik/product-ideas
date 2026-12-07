@@ -166,7 +166,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
 
   it('T1-F01-09: Concept lessons show explanations, prerequisites, checks and progression', async () => {
     const concepts = await requireModule<{ CONCEPTS: { slug: string; title: string; chapters: { title: string }[]; sources: { label: string }[] }[] }>('src/content/concepts.ts')
-    for (const slug of ['sw-values-functions', 'ml-evaluation', 'llm-embeddings-rag', 'agent-tools', 'cloud-containers', 'sec-risk-model']) {
+    for (const slug of ['sw-quality-git', 'ml-evaluation', 'llm-embeddings-rag', 'agent-tools', 'cloud-containers', 'sec-risk-model']) {
       const concept = concepts.CONCEPTS.find(item => item.slug === slug)!
       const html = await renderRoute(`/concepts/${slug}`)
       assertRouteRendered(html, `/concepts/${slug}`)
@@ -188,6 +188,7 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     const catalog = await renderRoute('/concepts?track=software')
     expect(catalog).toContain('8 steps · animated walkthrough')
     expect(catalog).toContain('9 steps · animated walkthrough')
+    expect(catalog).toContain('12 steps · animated walkthrough')
     for (const [slug, opening, choice, chapter, steps, newChapter, newTitle] of lessons) {
       const route = `/concepts/${slug}`
       const first = await renderRoute(route)
@@ -199,6 +200,30 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
       expect(first).toContain('Mark this step complete')
       expect(await renderRoute(`${route}#${chapter}`)).toContain(choice)
       expect(await renderRoute(`${route}#${newChapter}`)).toContain(newTitle)
+      const final = await renderRoute(`${route}#check`)
+      expect(final).toContain('Check your understanding')
+      expect(final).toContain('End of walkthrough')
+      expect(final).toContain('References and next steps')
+    }
+  })
+
+  it('Runs the three isometric Software walkthroughs step by step', async () => {
+    const lessons = [
+      ['sw-values-functions', 'A value is one piece of information', 'effects', 'Saving the account and sending a welcome email are side effects'],
+      ['sw-concurrency', 'One request, one job, one worker', 'pressure', 'Backpressure is a signal back to the producer'],
+      ['sw-consensus-failure-detection', 'One node accepts the write', 'token', 'Every new leader receives a token that is larger than every token before it'],
+    ] as const
+    for (const [slug, opening, middleStep, middle] of lessons) {
+      const route = `/concepts/${slug}`
+      const first = await renderRoute(route)
+      assertRouteRendered(first, route)
+      expect(first).toContain('On the diagram')
+      expect(first).toContain('What you will understand')
+      expect(first).toContain('Mark this step complete')
+      expect(first).toContain('Step 1 of 12')
+      expect(first).toContain(opening)
+      expect(first).not.toContain('Interactive lesson walkthrough')
+      expect(await renderRoute(`${route}#${middleStep}`)).toContain(middle)
       const final = await renderRoute(`${route}#check`)
       expect(final).toContain('Check your understanding')
       expect(final).toContain('End of walkthrough')

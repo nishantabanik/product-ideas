@@ -1,4 +1,5 @@
 import type { Block, Chapter, TrackId } from './types'
+import { ISO_LESSONS } from './iso-lessons'
 import { VISUAL_CONCEPTS } from './visual-concepts'
 
 export type ConceptTrackId = TrackId
@@ -232,6 +233,8 @@ export const conceptBySlug = (slug: string): ConceptLesson | undefined => CONCEP
 export const conceptsFor = (track: ConceptTrackId): ConceptLesson[] => CONCEPTS.filter(concept => concept.track === track)
 
 export function conceptSteps(concept: ConceptLesson): { id: string; title: string }[] {
+  const iso = ISO_LESSONS[concept.slug]
+  if (iso) return iso.steps.map(step => ({ id: step.id, title: step.t }))
   const visual = VISUAL_CONCEPTS[concept.slug]
   return visual ? visual.steps.map(step => ({ id: step.chapterId, title: step.title })) : concept.chapters
 }

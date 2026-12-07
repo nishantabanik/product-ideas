@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import { DIAGRAMS } from '../content/diagrams'
 import { CONCEPTS, CONCEPT_TRACKS, conceptSteps, type ConceptLevel, type ConceptTrackId } from '../content/concepts'
+import { ISO_LESSONS } from '../content/iso-lessons'
 import { VISUAL_CONCEPTS } from '../content/visual-concepts'
 import { useTrackSelection } from '../hooks/useTrackSelection'
 import { useApp } from '../store'
@@ -75,11 +76,13 @@ export default function Concepts() {
               {group.map(concept => {
                 const steps = conceptSteps(concept)
                 const visual = VISUAL_CONCEPTS[concept.slug]
+                const iso = ISO_LESSONS[concept.slug]
+                const walkthrough = iso ?? visual
                 const read = steps.filter(step => chaptersRead[`concept/${concept.slug}/${step.id}`]).length
                 return <Link key={concept.slug} to={`/concepts/${concept.slug}`} className="card p-5 hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
                   <div className="flex items-center justify-between gap-2"><span className="chip">{concept.level}</span><span className="text-xs text-muted">{read === steps.length ? <span className="inline-flex items-center gap-1 text-ok"><CheckCircle2 size={13} />Complete</span> : `${read}/${steps.length} steps`}</span></div>
-                  <h3 className="font-semibold text-lg mt-3">{concept.title}</h3><p className="text-sm text-muted mt-1 line-clamp-3">{visual?.summary ?? concept.summary}</p>
-                  <div className="flex items-center gap-1 text-xs text-accent mt-4"><BookOpen size={13} /> {steps.length} steps · {visual ? 'animated walkthrough' : 'conceptual analysis'} · practice · check</div>
+                  <h3 className="font-semibold text-lg mt-3">{concept.title}</h3><p className="text-sm text-muted mt-1 line-clamp-3">{walkthrough?.summary ?? concept.summary}</p>
+                  <div className="flex items-center gap-1 text-xs text-accent mt-4"><BookOpen size={13} /> {steps.length} steps · {walkthrough ? 'animated walkthrough' : 'conceptual analysis'} · practice · check</div>
                   <div className="h-1 bg-line rounded mt-3"><div className="h-full bg-accent rounded" style={{ width: `${read / steps.length * 100}%` }} /></div>
                 </Link>
               })}
