@@ -1,0 +1,203 @@
+/* Isometric scene styles, adapted from the Opsyard/Dilum Sanjaya visual language.
+   The engine emits plain SVG; all colours come from the app theme tokens. */
+
+.iso-lesson {
+  --out: color-mix(in srgb, var(--fg) 88%, var(--surface));
+  --ink: var(--fg);
+  --soft: var(--muted);
+  --pane: var(--surface);
+  --ctl: var(--line);
+  --grid: color-mix(in srgb, var(--line) 72%, transparent);
+  --acc: var(--accent);
+  --hl: var(--accent);
+  /* Every solid gets its own --c; zones inherit this neutral one. */
+  --c: var(--accent);
+  --low: var(--surface-2);
+  --ok: #17713f;
+  --err: #b3261e;
+  --warn: #8a5a00;
+  --info: #1f5fa8;
+  --p-blue: #9cc4ec;
+  --p-teal: #86cfc3;
+  --p-green: #9ad5a6;
+  --p-amber: #f4c963;
+  --p-coral: #f29a80;
+  --p-sand: #eadfc9;
+  --p-cloud: #d9e8f5;
+  --e-out: cubic-bezier(.2, .7, .2, 1);
+  --e-back: cubic-bezier(.34, 1.56, .64, 1);
+  --e-io: cubic-bezier(.65, 0, .35, 1);
+}
+
+.iso-scene-host {
+  width: 100%;
+  aspect-ratio: 1.55;
+  min-height: 330px;
+  max-height: 540px;
+  background:
+    radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--accent) 9%, var(--surface)), var(--surface) 72%);
+  border-block: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.iso-scene-host .iso {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-body, ui-sans-serif, system-ui, sans-serif);
+}
+
+.iso-scene-head,
+.iso-scene-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.iso-scene-head { border-bottom: 1px solid var(--line); }
+.iso-scene-foot { border-top: 1px solid var(--line); flex-wrap: wrap; }
+.iso-scene-foot p { margin: 0; font-family: var(--font-body, ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.iso-motion { display: flex; align-items: center; gap: 6px; }
+.iso-speed { min-width: 44px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
+
+/* grid + solids */
+.iso .gl { stroke: var(--grid); stroke-width: 1.2; }
+.iso .ol { fill: var(--out); stroke: var(--out); stroke-width: 9; stroke-linejoin: round; }
+.iso .fl, .iso .fr, .iso .ft { stroke-width: 5; stroke-linejoin: round; transition: fill .45s, stroke .45s; }
+.iso .fl { fill: var(--c); stroke: var(--c); }
+.iso .ft { --f: color-mix(in srgb, var(--c) 52%, #fff); fill: var(--f); stroke: var(--f); }
+.iso .fr { --f: color-mix(in srgb, var(--c) 82%, var(--low)); fill: var(--f); stroke: var(--f); }
+.iso .person .ol { stroke-width: 4.5; }
+.iso .person .fl { stroke-width: 0; }
+.iso .person .fr { stroke-width: 0; opacity: .75; }
+.iso .hd { fill: #fdf3e3; }
+.iso path.ol { stroke-width: 4.5; }
+.iso path.fl, .iso path.fr, .iso ellipse.ft, .iso path.ft { stroke-width: 0; }
+.iso ellipse.ft { stroke: var(--out); stroke-width: 1.5; }
+
+/* small line work and icons */
+.iso .ln { stroke: #16211f; stroke-opacity: .3; stroke-width: 2; stroke-linecap: round; }
+.iso .lk, .iso .tk { fill: none; stroke: #16211f; stroke-opacity: .75; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.iso .tk { stroke-width: 7; stroke: #d9694e; stroke-opacity: 1; }
+.iso .ck { fill: none; stroke: #16211f; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.iso .gu { fill: none; stroke: #16211f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.iso .gb { fill: #16211f; }
+.iso .st { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+.iso .bar { stroke: #c8432b; stroke-width: 7; stroke-linecap: round; }
+.iso .led { fill: #16211f; animation: iso-led 2.4s infinite; }
+.iso .scr { fill: #e8f6f3; stroke: none; }
+.iso .sh { fill: #000; opacity: .1; }
+
+/* zones + edges */
+.iso .zp { fill: color-mix(in srgb, var(--c) 7%, transparent); stroke: color-mix(in srgb, var(--c) 70%, var(--ink)); stroke-width: 2; stroke-dasharray: 8 6; stroke-linejoin: round; }
+.iso .zt { font-size: 15px; font-weight: 700; font-stretch: 82%; fill: var(--ink); }
+.iso .edge { fill: none; stroke: var(--soft); stroke-width: 2; stroke-linecap: round; opacity: .5; transition: stroke .4s, opacity .4s; }
+.iso .edge.act { stroke: var(--ink); opacity: 1; stroke-width: 2.5; }
+.iso .edge.bad { stroke: var(--err); }
+.iso .edge.walk { stroke-dasharray: .5 7; stroke-width: 3; }
+.iso marker path { fill: context-stroke; }
+
+/* enter / leave */
+.iso .node, .iso .lab, .iso .zone { opacity: 0; transition: opacity .4s var(--e-out); transition-delay: var(--d, 0ms); pointer-events: none; }
+.iso .node.on, .iso .lab.on, .iso .zone.on { opacity: 1; }
+.iso .node.on.dim { opacity: .38; }
+.iso .lab.on.dim { opacity: .55; }
+.iso .node.away .body { opacity: .18; }
+.iso .body { transition: opacity .2s; }
+.iso .pop { transform-box: fill-box; transform-origin: 50% 100%; transform: translateY(26px) scale(.6); transition: transform .62s var(--e-back); transition-delay: var(--d, 0ms); }
+.iso .node.on .pop { transform: none; }
+.iso .node.on.hot .pop { transform: translateY(-6px); }
+.iso .node .sh { transform-box: fill-box; transform-origin: center; transform: scale(.4); transition: transform .5s var(--e-out); transition-delay: var(--d, 0ms); }
+.iso .node.on .sh { transform: none; }
+.iso .node.on.hot .sh { transform: scale(1.1); }
+.iso .lab .pill.nm { transform: translateY(6px); transition: transform .4s var(--e-out); transition-delay: var(--d, 0ms); }
+.iso .lab.on .pill.nm { transform: none; }
+
+/* labels, pills, badges */
+.iso .pill > rect { fill: var(--pane); stroke: var(--ctl); stroke-width: 1.2; }
+.iso .pill text { text-anchor: middle; font-weight: 600; fill: var(--ink); }
+.iso .pill .gu { stroke: var(--ink); }
+.iso .pill .gb { fill: var(--ink); }
+.iso .lab.hot .nm > rect { stroke: var(--ink); stroke-width: 2; }
+.iso .lab .sub { text-anchor: middle; font-size: 11px; fill: var(--soft); }
+.iso .badge { animation: iso-badge .5s .25s var(--e-back) backwards; }
+.iso .b-ok > rect { fill: #17713f; stroke: none; }
+.iso .b-err > rect { fill: #b3261e; stroke: none; }
+.iso .b-info > rect { fill: #1f5fa8; stroke: none; }
+.iso .b-off > rect { fill: #5d6e6a; stroke: none; }
+.iso .b-warn > rect { fill: #f2b632; stroke: none; }
+.iso .b-ok text, .iso .b-err text, .iso .b-info text, .iso .b-off text { fill: #fff; }
+.iso .b-warn text { fill: #13211f; }
+.iso .badge .pill .gu { stroke: #fff; }
+.iso .badge .b-warn .gu { stroke: #13211f; }
+.iso .node.s-ok { --c: #7ccf92 !important; }
+.iso .node.s-err { --c: #e8705f !important; }
+.iso .node.s-warn { --c: #f2c14e !important; }
+.iso .node.s-info { --c: #86b6ec !important; }
+.iso .node.s-off { --c: #aab5b2 !important; }
+.iso .node.s-err .pop { animation: iso-shake .5s .5s; }
+
+/* focus ring on the active part */
+.iso .spot { fill: none; stroke: var(--acc); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.iso .spot.go { animation: iso-spot 1.5s .25s ease-out 2; }
+
+/* moving packets, walkers, speech */
+.iso .dot circle { fill: var(--hl); stroke: var(--out); stroke-width: 2; }
+.iso .dot.bad circle { fill: #e8705f; }
+.iso .pl > rect { stroke: var(--ink); }
+.iso .walker.bad .hd { fill: #ffd9d2; }
+.iso .carry > g > rect { fill: #fff; stroke: var(--out); stroke-width: 2; }
+.iso .hop { transform-box: fill-box; transform-origin: 50% 100%; }
+.iso .bubble { transform-box: fill-box; transform-origin: 50% 100%; }
+.iso .bubble path { fill: var(--pane); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.iso .bubble text { font-size: 13px; font-weight: 550; text-anchor: middle; fill: var(--ink); }
+
+.iso .float { animation: iso-float 3.6s ease-in-out infinite; }
+.iso .spin { animation: iso-spin 9s linear infinite; }
+.iso .wave { animation: iso-wave 2.4s ease-in-out infinite; transform-origin: 0 -55px; }
+.iso .node.on .draw { stroke-dasharray: 1; animation: iso-draw 1.1s .5s var(--e-io) backwards; }
+.iso.paused * { animation-play-state: paused !important; }
+.iso.still * { transition: none !important; animation-duration: 0s !important; }
+
+/* step rail */
+.iso-step-track { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: 4px; position: relative; }
+.iso-step-track > li { display: flex; justify-content: center; min-width: 0; }
+.iso-step-track::before {
+  content: '';
+  position: absolute;
+  inset: .9rem calc(50% / var(--steps)) auto;
+  height: 2px;
+  background: var(--line);
+}
+.iso-step { position: relative; z-index: 1; width: 100%; max-width: 1.8rem; aspect-ratio: 1; height: auto; border-radius: 999px; border: 2px solid var(--line); background: var(--surface); color: var(--muted); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; font-weight: 700; transition: transform .2s var(--e-out), border-color .2s, background-color .2s, color .2s; }
+.iso-step:hover { border-color: var(--accent); }
+.iso-step[data-done="true"]:not([aria-current]) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--fg); }
+.iso-step[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); transform: scale(1.12); }
+
+@media (max-width: 430px) {
+  .iso-scene-host { aspect-ratio: auto; height: 330px; }
+  .iso-step-track { gap: 3px; }
+  .iso-step { max-width: 1.5rem; font-size: 10px; }
+  .iso-step-track::before { top: .75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iso .dot, .iso .badge, .iso .spot, .iso .float, .iso .spin, .iso .wave { animation: none !important; }
+  .iso .node, .iso .lab, .iso .zone, .iso .pop, .iso .sh, .iso .lab .pill.nm { transition: none; }
+}
+
+@keyframes iso-led { 0%, 60%, 100% { fill: #16211f; } 30% { fill: #e9fff2; } }
+@keyframes iso-badge { from { opacity: 0; transform: translateY(10px) scale(.7); } }
+@keyframes iso-spot { from { transform: scale(.55); opacity: .8; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes iso-shake { 20% { transform: translateX(-5px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+@keyframes iso-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes iso-float { 50% { transform: translateY(-5px); } }
+@keyframes iso-spin { to { transform: rotate(360deg); } }
+@keyframes iso-wave { 50% { transform: skewY(5deg); } }
