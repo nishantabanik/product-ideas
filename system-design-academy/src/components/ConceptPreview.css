@@ -1,0 +1,16 @@
+@media (prefers-reduced-motion: no-preference) {
+  .concept-preview-beats li {
+    animation: concept-preview-beat 420ms ease-out both;
+  }
+  .concept-preview-beats li:nth-child(2) { animation-delay: 240ms; }
+  .concept-preview-beats li:nth-child(3) { animation-delay: 480ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .concept-preview-replay { display: none; }
+}
+
+@keyframes concept-preview-beat {
+  from { opacity: 0.62; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

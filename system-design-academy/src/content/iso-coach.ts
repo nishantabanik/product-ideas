@@ -1,8 +1,9 @@
-type CoachPrompt = { question: string; answer: string }
+import { TRACK_LESSONS } from './iso'
+import type { CoachPrompt } from './iso-types'
 
 const prompt = (question: string, answer: string): CoachPrompt => ({ question, answer })
 
-export const ISO_COACH: Record<string, Record<string, readonly CoachPrompt[]>> = {
+const CORE_COACH: Record<string, Record<string, readonly CoachPrompt[]>> = {
   'sw-values-functions': {
     understand: [
       prompt('Which type would you use for an email address?', 'Text. An email is an identifier made of characters.'),
@@ -262,3 +263,7 @@ export const ISO_COACH: Record<string, Record<string, readonly CoachPrompt[]>> =
     ],
   },
 }
+
+const expandedCoach = Object.fromEntries(TRACK_LESSONS.map(entry => [entry.slug, entry.coach]))
+
+export const ISO_COACH: Record<string, Record<string, readonly CoachPrompt[]>> = { ...CORE_COACH, ...expandedCoach }

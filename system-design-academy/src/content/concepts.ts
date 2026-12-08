@@ -1,4 +1,5 @@
 import type { Block, Chapter, TrackId } from './types'
+import { storyChecks } from './concept-story-checks'
 import { ISO_LESSONS } from './iso-lessons'
 import { VISUAL_CONCEPTS } from './visual-concepts'
 
@@ -34,6 +35,7 @@ export interface ConceptLesson {
   options: string[]
   answer: number
   explanation: string
+  checkVersion?: 'story'
   chapters: Chapter[]
   sources: ConceptSource[]
   nextSteps: { label: string; to: string }[]
@@ -184,19 +186,25 @@ const extensionRows: [ConceptTrackId, ConceptLevel, string, string, string, stri
   ['security','Advanced','sec-detection-engineering','Detection Engineering & Incident Response','Turn threat hypotheses into tested signals, response actions, and recovery evidence.','Detection engineering maps attacker behavior to telemetry and actionable analytics. Incident response coordinates triage, containment, eradication, recovery, and learning while preserving evidence and business continuity.','State the threat and observable behavior, data source, analytic logic, false-positive handling, owner, escalation, response authority, and test method. Exercise detections with safe simulations and review gaps after incidents.','A leaked workload credential accesses a new region. A useful alert contains principal, resource, time, and context; responders can revoke access and determine affected data without waiting for a vague anomaly score.','More alerts can overwhelm response teams. Detection coverage is bounded by telemetry quality, retention, identity attribution, and tested human procedures.','Write one detection hypothesis and tabletop its first response actions, including false-positive path, containment risk, evidence retention, and recovery verification.'],
 ]
 
-const extensionSeeds: Seed[] = extensionRows.map(([track, level, slug, title, summary, core, mechanism, example, tradeoff, exercise]) => ({
-  slug, track, level, title, summary, prerequisites: [], core, mechanism, example, tradeoff,
-  misconception: '“Knowing the component or technique is enough to make the design correct.”',
-  truth: 'A technique only works under explicit assumptions. Check workload, failure conditions, ownership, and observable evidence before relying on it.',
-  exercise,
-  question: `Which practice best applies the central idea in ${title}?`,
-  options: ['State the assumptions, inspect the relevant evidence, and test the behavior under a realistic failure or boundary case','Choose the most complex available technology before measuring the need','Treat a successful component health check as proof of the full user outcome'],
-  answer: 0,
-  explanation: 'Good engineering connects the concept to its assumptions, evidence, and end-to-end outcome.',
-  sources: sources[track],
-}))
+const extensionSeeds: Seed[] = extensionRows.map(([track, level, slug, title, summary, core, mechanism, example, tradeoff, exercise]) => {
+  const [question, options, explanation] = storyChecks[slug]
+  return {
+    slug, track, level, title, summary, prerequisites: [], core, mechanism, example, tradeoff,
+    misconception: '“Knowing the component or technique is enough to make the design correct.”',
+    truth: 'A technique only works under explicit assumptions. Check workload, failure conditions, ownership, and observable evidence before relying on it.',
+    exercise,
+    question, options, answer: 0, explanation, checkVersion: 'story',
+    sources: sources[track],
+  }
+})
 
 const allSeeds = [...seeds, ...extensionSeeds]
+const prerequisiteUpdates: Record<string, string[]> = {
+  'cloud-compute-storage': [],
+  'cloud-shared-responsibility': ['cloud-compute-storage'],
+  'sec-identity-access': [],
+  'sec-risk-model': ['sec-identity-access'],
+}
 const analysisLens: Record<ConceptTrackId, string[]> = {
   software: ['State ownership and invariants','Hot path and workload shape','Failure boundary and recovery','Compatibility and evolution'],
   ml: ['Target and feedback signal','Data representativeness and leakage','Decision threshold and uncertainty','Drift and observed outcome'],
@@ -220,6 +228,7 @@ export const CONCEPTS: ConceptLesson[] = allSeeds.map((seed, index) => {
   ]
   return {
     ...lessonSeed,
+    prerequisites: prerequisiteUpdates[seed.slug] ?? seed.prerequisites,
     order: seed.order ?? index + 1,
     chapters,
     nextSteps: [
@@ -230,7 +239,28 @@ export const CONCEPTS: ConceptLesson[] = allSeeds.map((seed, index) => {
 })
 
 export const conceptBySlug = (slug: string): ConceptLesson | undefined => CONCEPTS.find(concept => concept.slug === slug)
-export const conceptsFor = (track: ConceptTrackId): ConceptLesson[] => CONCEPTS.filter(concept => concept.track === track)
+const foundationPaths: Record<ConceptTrackId, string[]> = {
+  software: ['sw-program', 'sw-values-functions', 'sw-data-algorithms', 'sw-os-processes', 'sw-runtime-boundaries', 'sw-web-request', 'sw-sql-data', 'sw-quality-git'],
+  ml: ['ml-ai-map', 'ml-data-labels', 'ml-statistics', 'ml-regression-classification', 'ml-learning-paradigms', 'ml-model-families', 'ml-gradient-neural', 'ml-evaluation'],
+  llm: ['llm-generation-tokens', 'llm-tokens-context', 'llm-prompts-outputs', 'llm-decoding', 'llm-transformers', 'llm-embeddings-rag', 'llm-transformer-details'],
+  agentic: ['agent-workflow-agent', 'agent-tools', 'agent-state-loop', 'agent-planning', 'agent-context-memory', 'agentic-state-and-context', 'agent-evaluation'],
+  cloud: ['cloud-compute-storage', 'cloud-shared-responsibility', 'cloud-regions-network', 'cloud-networking-path', 'cloud-identity-cost', 'cloud-containers', 'cloud-automation'],
+  security: ['sec-identity-access', 'sec-risk-model', 'sec-trust-boundaries', 'sec-crypto-data', 'sec-web-basics', 'sec-identity-authz', 'sec-secure-delivery'],
+}
+
+const levelOrder: Record<ConceptLevel, number> = { Foundations: 0, Intermediate: 1, Advanced: 2 }
+
+export function conceptsFor(track: ConceptTrackId): ConceptLesson[] {
+  const foundationOrder = (slug: string) => {
+    const position = foundationPaths[track].indexOf(slug)
+    return position < 0 ? foundationPaths[track].length : position
+  }
+  return CONCEPTS.filter(concept => concept.track === track).sort((a, b) =>
+    levelOrder[a.level] - levelOrder[b.level]
+    || foundationOrder(a.slug) - foundationOrder(b.slug)
+    || a.order - b.order,
+  )
+}
 
 export function conceptSteps(concept: ConceptLesson): { id: string; title: string }[] {
   const iso = ISO_LESSONS[concept.slug]

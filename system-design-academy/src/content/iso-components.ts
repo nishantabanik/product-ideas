@@ -1,4 +1,6 @@
-export const ISO_COMPONENTS: Record<string, Record<string, string>> = {
+import { TRACK_LESSONS } from './iso'
+
+const CORE_COMPONENTS: Record<string, Record<string, string>> = {
   'sw-values-functions': {
     form: 'Collects what the person typed. The age starts as text, so the program must parse and check it before doing arithmetic.',
     memory: 'Holds the values for this sign-up while it is in progress. Editing a field changes this temporary state; it does not update a saved account.',
@@ -31,3 +33,7 @@ export const ISO_COMPONENTS: Record<string, Record<string, string>> = {
     observer: 'Looks for regular heartbeats. Silence raises suspicion but does not distinguish a crashed machine from one that is slow or unreachable.',
   },
 }
+
+const expandedComponents = Object.fromEntries(TRACK_LESSONS.map(entry => [entry.slug, entry.components]))
+
+export const ISO_COMPONENTS: Record<string, Record<string, string>> = { ...CORE_COMPONENTS, ...expandedComponents }
