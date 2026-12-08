@@ -2,77 +2,17 @@
 // one grid cell per node, declarative add/flow/status steps, and stateAt() so
 // Back and Replay always rebuild the same picture.
 
-export type IsoSignal = 'ok' | 'err' | 'warn' | 'info' | 'off'
+import { TRACK_LESSONS } from './iso'
+import type { IsoFlow, IsoLesson, IsoSignal, IsoStatus } from './iso-types'
 
-export interface IsoFlow {
-  a: string
-  b: string
-  t?: string
-  err?: boolean
-  walk?: boolean
-}
-
-export interface IsoStatus {
-  id: string
-  s: IsoSignal
-  t: string
-}
-
-export type IsoAct = ({ k: 'flow' } & IsoFlow) | { k: 'say'; id: string; t: string }
-
-export interface IsoNode {
-  id: string
-  label: string
-  shape: string
-  x: number
-  y: number
-  icon?: string
-  sub?: string
-}
-
-export interface IsoZone {
-  id: string
-  label: string
-  x: number
-  y: number
-  w: number
-  h: number
-}
-
-export interface IsoStep {
-  id: string
-  label: string
-  t: string
-  tag: string
-  paragraphs: string[]
-  keyIdea: string
-  glossary?: readonly (readonly [term: string, definition: string])[]
-  prediction?: {
-    question: string
-    options: readonly string[]
-    correct: number
-    explanation: string
-  }
-  add?: string[]
-  del?: string[]
-  hot?: string[]
-  flow?: IsoFlow[]
-  st?: IsoStatus[]
-  acts?: IsoAct[]
-}
-
-export interface IsoLesson {
-  summary: string
-  goals: string[]
-  nodes: IsoNode[]
-  zones: IsoZone[]
-  steps: IsoStep[]
-}
+export type { IsoAct, IsoFlow, IsoLesson, IsoNode, IsoSignal, IsoStatus, IsoStep, IsoZone } from './iso-types'
 
 const f = (a: string, b: string, t?: string, err = false): IsoFlow => ({ a, b, t, err })
 const s = (id: string, state: IsoSignal, t: string): IsoStatus => ({ id, s: state, t })
 
-export const ISO_LESSONS: Record<string, IsoLesson> = {
+// The three original hand-written walkthroughs. Expanded lessons live under
+// src/content/iso/ and are merged below.
+const CORE_LESSONS: Record<string, IsoLesson> = {
   'sw-values-functions': {
     summary: 'Follow one sign-up from raw values to saved state, and see where functions, errors and side effects fit.',
     goals: [
@@ -712,3 +652,7 @@ export const ISO_LESSONS: Record<string, IsoLesson> = {
     ],
   },
 }
+
+const expanded = Object.fromEntries(TRACK_LESSONS.map(entry => [entry.slug, entry.lesson]))
+
+export const ISO_LESSONS: Record<string, IsoLesson> = { ...CORE_LESSONS, ...expanded }

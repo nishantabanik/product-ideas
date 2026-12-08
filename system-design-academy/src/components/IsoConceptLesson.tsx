@@ -17,6 +17,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
   goTo: (index: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const pan = useRef<HTMLDivElement>(null)
   const componentDetails = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
   const [paused, setPaused] = useState(false)
@@ -27,6 +28,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
   const [coachOpen, setCoachOpen] = useState(false)
   const [coachSubject, setCoachSubject] = useState<{ index: number; component: CoachComponent }>()
   const step = lesson.steps[index]
+  const beginnerOpening = index === 0 && concept.level === 'Foundations'
   const result = predictionResult?.index === index ? predictionResult : undefined
   const last = index === lesson.steps.length - 1
   const chapterKey = `concept/${concept.slug}/${step.id}`
@@ -34,6 +36,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
   const markChapter = useApp(store => store.markChapter)
   const read = Boolean(chaptersRead[chapterKey])
   const quiz = concept.chapters.find(chapter => chapter.id === 'check')?.blocks[0]
+  const quizKey = `concepts/${concept.slug}/check/${concept.checkVersion ?? 0}`
 
   const sceneLesson = useMemo(() => ({
     nodes: lesson.nodes,
@@ -48,7 +51,20 @@ function Walkthrough({ concept, lesson, index, goTo }: {
       acts: item.acts ?? (item.flow ?? []).map(flow => ({ k: 'flow' as const, ...flow })),
     })),
   }), [lesson])
-  const diagram = useMemo(() => stateAt(sceneLesson, index), [sceneLesson, index])
+  const diagram = useMemo(() => {
+    const state = stateAt(sceneLesson, index)
+    if (!beginnerOpening) return state
+    const opening = sceneLesson.steps[index]
+    // Keep every actor used by the opening animation or status visible.
+    const focus = new Set([
+      ...opening.hot,
+      ...opening.st.map(item => item.id),
+      ...opening.flow.flatMap(edge => [edge.a, edge.b]),
+      ...opening.acts.flatMap(act => act.k === 'say' ? [act.id] : [act.a, act.b]),
+    ])
+    if (!focus.size) return state
+    return { ...state, vis: new Set([...state.vis].filter(id => focus.has(id))) }
+  }, [sceneLesson, index, beginnerOpening])
   const selected = inspection?.index === index
     ? lesson.nodes.find(node => node.id === inspection.id && diagram.vis.has(node.id))
     : undefined
@@ -95,6 +111,13 @@ function Walkthrough({ concept, lesson, index, goTo }: {
 
   useEffect(() => { scene.current?.pause(paused) }, [paused, index])
   useEffect(() => { scene.current?.speed(speed) }, [speed, index])
+  // On narrow screens the scene is wider than the viewport. Start each step
+  // centred so the middle of the diagram, not an empty edge, is visible.
+  useEffect(() => {
+    const element = pan.current
+    if (!element) return
+    element.scrollLeft = Math.max(0, (element.scrollWidth - element.clientWidth) / 2)
+  }, [index, lesson])
   useEffect(() => {
     if (!result) return
     host.current?.focus({ preventScroll: true })
@@ -141,21 +164,23 @@ function Walkthrough({ concept, lesson, index, goTo }: {
           <span>On the diagram</span>
           <span>Scene {String(index + 1).padStart(2, '0')}</span>
         </div>
-        <div ref={host} className="iso-scene-host scroll-mt-20" role="group" tabIndex={-1}
-          aria-label={`Scene for step ${index + 1}: ${step.t}`} aria-describedby={result ? 'iso-prediction-result' : undefined}
-          onClick={event => inspect(event.target)}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' && event.key !== ' ') return
-            event.preventDefault()
-            inspect(event.target)
-          }} />
+        <div className="iso-scene-pan" data-beginner-opening={beginnerOpening || undefined} ref={pan}>
+          <div ref={host} className="iso-scene-host scroll-mt-20" role="group" tabIndex={-1}
+            aria-label={`Scene for step ${index + 1}: ${step.t}`} aria-describedby={result ? 'iso-prediction-result' : undefined}
+            onClick={event => inspect(event.target)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              inspect(event.target)
+            }} />
+        </div>
         <figcaption className="iso-scene-foot">
           <div className="iso-motion">
             <button type="button" className="btn btn-ghost !p-2" title="Replay animation" aria-label="Replay animation" onClick={replayScene}><RotateCcw size={17} /></button>
             <button type="button" className="btn btn-ghost !p-2" title={paused ? 'Resume animation' : 'Pause animation'} aria-label={paused ? 'Resume animation' : 'Pause animation'} onClick={() => setPaused(value => !value)}>{paused ? <Play size={17} /> : <Pause size={17} />}</button>
             <button type="button" className="btn btn-ghost iso-speed" title="Playback speed" aria-label={`Playback speed ${speed} times`} onClick={() => setSpeed(value => value === 1 ? 1.5 : value === 1.5 ? 0.5 : 1)}>{speed}×</button>
           </div>
-          <p>Select an icon or its label to see what it does.</p>
+          <p>Select an icon or its label to see what it does. {!beginnerOpening && <span className="sm:hidden">Swipe the diagram to pan.</span>}</p>
         </figcaption>
         {result && <p id="iso-prediction-result" className="border-t border-line bg-surface-2 p-3 text-sm">
           <strong>{result.feedback}: </strong>{result.explanation}
@@ -199,8 +224,14 @@ function Walkthrough({ concept, lesson, index, goTo }: {
         <span className="chip">{step.tag}</span>
       </div>
       <h2 id={`${concept.slug}-step-title`} className="text-xl font-bold leading-tight sm:text-2xl">{step.t}</h2>
-      <div className="space-y-3 text-sm leading-relaxed sm:text-base">{step.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
-      {step.glossary && <div key={step.id} className="space-y-1 text-sm">
+      <div className="space-y-3 text-sm leading-relaxed sm:text-base">
+        {(beginnerOpening ? step.paragraphs.slice(0, 1) : step.paragraphs).map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        {beginnerOpening && step.paragraphs.length > 1 && <details className="rounded border border-line p-2">
+          <summary className="cursor-pointer font-medium">Read the fuller explanation</summary>
+          <div className="mt-2 space-y-3">{step.paragraphs.slice(1).map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>
+        </details>}
+      </div>
+      {step.glossary && <div key={`glossary-${step.id}`} className="space-y-1 text-sm">
         <p className="text-xs font-semibold text-muted">Words in this scene</p>
         {step.glossary.map(([term, definition]) => <details key={term} className="rounded border border-line px-2 py-1">
           <summary className="cursor-pointer font-medium">{term}</summary>
@@ -211,7 +242,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
         <p className="mb-1 text-xs font-bold uppercase tracking-wide">Key idea</p>
         <p>{step.keyIdea}</p>
       </div>
-      {step.prediction && <form key={step.id} className="space-y-3 rounded-lg border border-line p-3 text-sm" onSubmit={showPrediction}>
+      {step.prediction && <form key={`prediction-${step.id}`} className="space-y-3 rounded-lg border border-line p-3 text-sm" onSubmit={showPrediction}>
         <p className="text-xs font-bold uppercase tracking-wide text-accent">Make a prediction</p>
         <fieldset className="space-y-2">
           <legend className="mb-2 font-semibold">{step.prediction.question}</legend>
@@ -222,7 +253,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
         </fieldset>
         <button type="submit" className="btn btn-primary text-sm">Show what happens <ArrowRight size={16} /></button>
       </form>}
-      {last && quiz && <section className="space-y-2"><h3 className="text-sm font-bold">Check your understanding</h3><BlockView b={quiz} qkey={`concepts/${concept.slug}/check/0`} /></section>}
+      {last && quiz && <section className="space-y-2"><h3 className="text-sm font-bold">Check your understanding</h3><BlockView b={quiz} qkey={quizKey} /></section>}
       <button type="button" aria-pressed={read} className={`flex w-fit items-center gap-2 text-sm font-medium ${read ? 'text-ok' : 'text-muted hover:text-fg'}`} onClick={() => markChapter(chapterKey)}>
         <CheckCircle2 size={16} />{read ? 'Step completed' : 'Mark this step complete'}
       </button>
@@ -239,11 +270,22 @@ function Walkthrough({ concept, lesson, index, goTo }: {
   </section>
 }
 
+// The three original visual lessons used topic-specific anchors before moving to ISO.
+const legacySteps: Record<string, Record<string, string>> = {
+  'sw-program': { command: 'work', mechanism: 'parts', memory: 'parts', forecast: 'example', analysis: 'failure' },
+  'sw-api-contracts': { 'two-versions': 'parts', mechanism: 'work', 'test-replies': 'example', 'safe-rollout': 'apply', analysis: 'limits' },
+  'sw-distributed': { 'extra-copies': 'parts', mechanism: 'work', 'copy-delay': 'example', 'network-break': 'failure', analysis: 'limits', reconnect: 'apply' },
+}
+
 export default function IsoConceptLesson({ concept }: { concept: ConceptLesson }) {
   const { hash } = useLocation()
   const navigate = useNavigate()
   const lesson = ISO_LESSONS[concept.slug]
-  const index = Math.max(0, lesson.steps.findIndex(step => `#${step.id}` === hash))
+  const requested = hash.slice(1)
+  const stepId = legacySteps[concept.slug]?.[requested]
+    ?? (requested === 'mechanism' ? 'work' : requested === 'analysis' ? 'limits' : requested)
+  const exact = lesson.steps.findIndex(step => step.id === requested)
+  const index = exact >= 0 ? exact : Math.max(0, lesson.steps.findIndex(step => step.id === stepId))
 
   function goTo(position: number) {
     if (position === index || !lesson.steps[position]) return

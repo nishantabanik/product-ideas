@@ -17,12 +17,13 @@ export default function ConceptPage() {
   const { slug = '' } = useParams()
   const concept = conceptBySlug(slug)
   const { chaptersRead, markChapter } = useApp()
-  const siblings = useMemo(() => concept ? conceptsFor(concept.track).sort((a, b) => a.order - b.order) : [], [concept])
+  const siblings = useMemo(() => concept ? conceptsFor(concept.track) : [], [concept])
   if (!concept) return <main className="max-w-3xl mx-auto p-10 text-center"><h1 className="text-2xl font-bold">Concept not found</h1><Link className="text-accent" to="/concepts">Back to Concepts</Link></main>
 
   const position = siblings.findIndex(item => item.slug === concept.slug)
   const previous = siblings[position - 1]
-  const next = siblings[position + 1]
+  const nextCandidate = siblings[position + 1]
+  const next = nextCandidate?.level === concept.level ? nextCandidate : undefined
   const visual = VISUAL_CONCEPTS[concept.slug]
   const iso = ISO_LESSONS[concept.slug]
   const walkthrough = iso ?? visual
@@ -30,7 +31,7 @@ export default function ConceptPage() {
   const completed = steps.filter(step => chaptersRead[`concept/${concept.slug}/${step.id}`]).length
   const trackName = CONCEPT_TRACKS.find(track => track.id === concept.track)?.name ?? concept.track
   const references = <section className="card p-5"><h2 className="text-lg font-semibold">References and next steps</h2><ul className="list-disc pl-5 mt-3 space-y-2 text-sm">{concept.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{source.label} ↗</a></li>)}</ul>{walkthrough && <p className="mt-3 text-sm text-muted">Visual walkthrough inspired by <a href="https://designed-to-scale.vercel.app/#/" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">Dilum Sanjaya’s Designed to Scale</a>.</p>}<div className="flex flex-wrap gap-2 mt-5">{concept.nextSteps.map(step => <Link key={step.to} to={step.to} className="btn btn-ghost text-sm">{step.label} <ArrowRight size={14} /></Link>)}</div></section>
-  const lessonNavigation = <nav aria-label="Concept lesson navigation" className="grid sm:grid-cols-2 gap-3">{previous ? <Link to={`/concepts/${previous.slug}`} className="card p-4 hover:border-accent"><div className="text-xs text-muted">Previous lesson</div><div className="font-semibold mt-1">← {previous.title}</div></Link> : <div />}{next && <Link to={`/concepts/${next.slug}`} className="card p-4 hover:border-accent text-right"><div className="text-xs text-muted">Next lesson</div><div className="font-semibold mt-1">{next.title} →</div></Link>}</nav>
+  const lessonNavigation = <nav aria-label="Concept lesson navigation" className="grid sm:grid-cols-2 gap-3">{previous ? <Link to={`/concepts/${previous.slug}`} className="card p-4 hover:border-accent"><div className="text-xs text-muted">Previous lesson</div><div className="font-semibold mt-1">← {previous.title}</div></Link> : <div />}{next ? <Link to={`/concepts/${next.slug}`} className="card p-4 hover:border-accent text-right"><div className="text-xs text-muted">Next lesson</div><div className="font-semibold mt-1">{next.title} →</div></Link> : <Link to={`/learn?track=${concept.track}`} className="card p-4 hover:border-accent text-right">Go deeper in Learn →</Link>}</nav>
   const prerequisites = concept.prerequisites.length > 0 && <section className="card p-4"><h2 className="text-sm font-semibold">Helpful first</h2><div className="space-y-2 mt-2">{concept.prerequisites.map(prerequisite => {
     const required = conceptBySlug(prerequisite)
     return required ? <Link key={prerequisite} to={`/concepts/${required.slug}`} className="block text-sm text-accent hover:underline">{required.title} →</Link> : null
@@ -43,6 +44,7 @@ export default function ConceptPage() {
       <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">{concept.title}</h1>
       <p className="max-w-3xl text-sm text-muted sm:text-base">{walkthrough.summary}</p>
     </header>
+    {prerequisites}
     {iso ? <IsoConceptLesson concept={concept} /> : <VisualConceptLesson concept={concept} />}
     <section className="card p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><GraduationCap size={17} className="text-accent" /> What you will understand</h2>
@@ -50,7 +52,6 @@ export default function ConceptPage() {
       <p className="mt-3 text-xs text-muted">{completed} of {steps.length} learning steps marked complete</p>
       <progress className="block mt-2 h-1.5 w-full accent-accent" aria-label="Learning steps completed" value={completed} max={steps.length} />
     </section>
-    {prerequisites}
     {references}
     {lessonNavigation}
   </main>

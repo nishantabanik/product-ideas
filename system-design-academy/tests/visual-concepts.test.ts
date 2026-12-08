@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { conceptBySlug, conceptSteps } from '../src/content/concepts'
+import { ISO_LESSONS } from '../src/content/iso-lessons'
 import { VISUAL_CONCEPTS } from '../src/content/visual-concepts'
 
 describe('beginner-friendly Software walkthroughs', () => {
@@ -11,7 +12,8 @@ describe('beginner-friendly Software walkthroughs', () => {
       const stepIds = lesson.steps.map(step => step.chapterId)
       expect(new Set(stepIds).size).toBe(stepIds.length)
       expect(stepIds).toEqual(expect.arrayContaining(['understand', 'mechanism', 'apply', 'analysis', 'check']))
-      expect(conceptSteps(conceptBySlug(slug)!).map(step => step.id)).toEqual(stepIds)
+      const routedIds = conceptSteps(conceptBySlug(slug)!).map(step => step.id)
+      expect(routedIds).toEqual(ISO_LESSONS[slug]?.steps.map(step => step.id) ?? stepIds)
       const nodes = new Set(lesson.nodes.map(node => node.id))
       for (const step of lesson.steps) {
         expect(step.paragraphs.length).toBeGreaterThanOrEqual(1)
