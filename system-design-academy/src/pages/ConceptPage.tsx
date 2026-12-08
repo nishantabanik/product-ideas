@@ -36,7 +36,7 @@ export default function ConceptPage() {
     return required ? <Link key={prerequisite} to={`/concepts/${required.slug}`} className="block text-sm text-accent hover:underline">{required.title} →</Link> : null
   })}</div></section>
 
-  if (walkthrough) return <main className="mx-auto max-w-[90rem] space-y-5 px-4 py-6 sm:px-6">
+  if (walkthrough) return <main className={`mx-auto max-w-[90rem] space-y-5 px-4 py-6 sm:px-6${iso ? ' pb-20' : ''}`}>
     <Link to={`/concepts?track=${concept.track}`} className="inline-flex items-center gap-2 text-sm text-muted hover:text-fg"><ArrowLeft size={15} /> All {trackName} concepts</Link>
     <header className="space-y-3">
       <div className="flex flex-wrap items-center gap-2"><span className="chip">{trackName}</span><span className="chip">{concept.level}</span><span className="font-mono text-xs text-muted">{steps.length} steps · Lesson {position + 1} of {siblings.length}</span></div>

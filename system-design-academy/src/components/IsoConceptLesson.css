@@ -107,6 +107,11 @@
 /* enter / leave */
 .iso .node, .iso .lab, .iso .zone { opacity: 0; transition: opacity .4s var(--e-out); transition-delay: var(--d, 0ms); pointer-events: none; }
 .iso .node.on, .iso .lab.on, .iso .zone.on { opacity: 1; }
+.iso.inspectable .node.on, .iso.inspectable .lab.on { pointer-events: auto; cursor: pointer; }
+.iso.inspectable .node:focus-visible { outline: 4px solid var(--acc); outline-offset: 6px; }
+.iso.inspectable .node.on:hover, .iso.inspectable .node:focus-visible, .iso.inspectable .node[aria-pressed="true"],
+.iso.inspectable .lab.on:hover { opacity: 1; }
+.iso.inspectable :is(.pk, .over) { pointer-events: none; }
 .iso .node.on.dim { opacity: .38; }
 .iso .lab.on.dim { opacity: .55; }
 .iso .node.away .body { opacity: .18; }
@@ -187,6 +192,25 @@
   .iso-step { max-width: 1.5rem; font-size: 10px; }
   .iso-step-track::before { top: .75rem; }
 }
+
+.iso-coach {
+  position: fixed;
+  z-index: 20;
+  left: max(.75rem, env(safe-area-inset-left));
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: .5rem;
+}
+.iso-coach-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  width: min(20rem, calc(100vw - 1.5rem));
+  height: min(23rem, 55dvh);
+  overflow: hidden;
+}
+.iso-coach-scroll { overscroll-behavior: contain; }
 
 @media (prefers-reduced-motion: reduce) {
   .iso .dot, .iso .badge, .iso .spot, .iso .float, .iso .spin, .iso .wave { animation: none !important; }
