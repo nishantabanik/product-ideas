@@ -152,22 +152,48 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
   it('T1-F01-08: Concepts offers all specialization tracks and tiered lesson paths', async () => {
     const { conceptsFor } = await requireModule<{ conceptsFor: (track: string) => { level: string; slug: string }[] }>('src/content/concepts.ts')
     const starters = {
-      software: 'sw-program', ml: 'ml-ai-map', llm: 'llm-generation-tokens',
+      foundations: 'lx-what-is-linux', software: 'sw-program', ml: 'ml-ai-map', llm: 'llm-generation-tokens',
       agentic: 'agent-workflow-agent', cloud: 'cloud-compute-storage', security: 'sec-identity-access',
     }
     for (const [track, slug] of Object.entries(starters)) {
       const path = conceptsFor(track)
       expect(path[0].slug).toBe(slug)
-      const tiers = ['Foundations', 'Intermediate', 'Advanced']
+      const tiers = ['Basic', 'Intermediate', 'Advanced']
       const order = path.map(item => tiers.indexOf(item.level))
       expect(order).toEqual([...order].sort((a, b) => a - b))
       const html = await renderRoute(`/concepts?track=${track}`)
       assertRouteRendered(html, `/concepts?track=${track}`)
-      expect(html).toContain(`/concepts/${slug}#understand`)
-      expect(html.indexOf('Start here')).toBeLessThan(html.indexOf('Preview how the pieces fit together'))
-      expect(html).toContain('aria-label="Foundations concepts"')
+      expect(html).not.toContain('beginner path')
+      expect(html).not.toContain('Learning progress')
+      expect(html).not.toContain('Start here:')
+      expect(html).toContain('aria-label="Basic concepts"')
       expect(html).not.toContain('aria-label="Intermediate concepts"')
       expect(html).not.toContain('aria-label="Advanced concepts"')
+    }
+  })
+
+  it('offers a Foundations tab with Linux, Containers and Networking subjects', async () => {
+    const all = await renderRoute('/concepts?track=foundations')
+    expect(all).toContain('aria-label="Foundations subject"')
+    expect(all).not.toContain('Shared foundations')
+    expect(all.indexOf('>Foundations<')).toBeLessThan(all.indexOf('>System Design<'))
+    const starters = { linux: 'lx-what-is-linux', containers: 'ct-what-is-container', networking: 'nw-addresses-packets' }
+    for (const [subject, slug] of Object.entries(starters)) {
+      const html = await renderRoute(`/concepts?track=foundations&subject=${subject}`)
+      expect(html).toContain(`/concepts/${slug}`)
+      for (const other of Object.values(starters).filter(item => item !== slug)) expect(html).not.toContain(`/concepts/${other}"`)
+    }
+    expect(await renderRoute('/concepts?track=ml')).not.toContain('aria-label="Foundations subject"')
+  })
+
+  it('keeps the hands-on Systems Foundations guide in Learn', async () => {
+    const guide = await renderRoute('/learn/systems-foundations')
+    for (const id of ['linux', 'containers', 'networking', 'design']) expect(guide).toContain(`id="${id}"`)
+    for (const lab of ['SSA0041', 'FTS0041']) expect(guide).toContain(`/problems/${lab}`)
+    for (const track of ['software', 'ml', 'llm', 'agentic', 'cloud', 'security']) {
+      const conceptsPage = await renderRoute(`/concepts?track=${track}`)
+      expect(conceptsPage).not.toContain('beginner path')
+      expect(conceptsPage).not.toContain('Learning progress')
     }
   })
 

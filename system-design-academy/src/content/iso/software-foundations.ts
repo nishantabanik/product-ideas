@@ -516,7 +516,7 @@ export const SOFTWARE_FOUNDATIONS: LessonEntry[] = [
       { id: 'thread', label: 'Worker thread', shape: 'gear', x: 4.4, y: 0, sub: 'handles one job' },
       { id: 'memory', label: 'Shared memory', shape: 'folder', x: 1.1, y: 1.8, sub: 'heap and stacks' },
       { id: 'temp', label: 'Temp file', shape: 'doc', x: 3.3, y: 1.8, sub: 'open descriptor' },
-      { id: 'scheduler', label: 'CPU scheduler', shape: 'gauge', x: 0, y: 3.6, sub: 'time slices' },
+      { id: 'scheduler', label: 'Linux CPU scheduler', shape: 'gauge', icon: 'linux', x: 0, y: 3.6, sub: 'time slices' },
       { id: 'db', label: 'Database socket', shape: 'db', x: 2.2, y: 3.6, sub: 'network handle' },
       { id: 'limit', label: 'Resource limits', shape: 'flag', x: 4.4, y: 3.6, sub: 'descriptors, memory' },
     ],
@@ -529,7 +529,7 @@ export const SOFTWARE_FOUNDATIONS: LessonEntry[] = [
           t: 'The operating system gives each process its own space',
           tag: 'Start here',
           paragraphs: [
-            'When a server starts, the operating system gives it a process: an isolated box with its own memory, open files, and network sockets. Another process cannot read that memory directly. The boundary is enforced by the operating system, which is why a crash in one process does not automatically corrupt another.',
+            'When a server starts on Linux, the operating system gives it a process: a running program with its own view of memory, open files, and network connections. Linux keeps processes separate, so a crash in one does not automatically corrupt another.',
             'Inside the process, threads are the workers. They share the process memory, so they can read the same cache without copying it. That sharing is convenient and also the source of coordination bugs, because two threads can change the same value at the same moment.',
             'Files and sockets are resources the process opens by asking the operating system. Each open resource has a handle and a cost, and the operating system enforces limits on how many a process may hold. A request that opens something must eventually close it.',
           ],

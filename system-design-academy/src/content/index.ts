@@ -12,9 +12,11 @@ import { ROLES, roleById } from './roles'
 import { COMPANY_PACKS, companyPackById } from './companies'
 import { CASE_STUDIES } from './cases'
 import { CLOUD_PROVIDERS, cloudProviderById } from './cloud-providers'
+import { SYSTEMS_FOUNDATIONS_GUIDE } from './systems-foundations'
 import type { Guide, Problem, TrackId, WidgetName } from './types'
 
 export const GUIDES: Guide[] = [
+  SYSTEMS_FOUNDATIONS_GUIDE,
   ...GUIDES_SOFTWARE_A,
   ...GUIDES_SOFTWARE_B,
   ...GUIDES_SOFTWARE_C,
@@ -45,7 +47,7 @@ for (const [slug, re, name] of WIDGETS) {
 }
 
 export const TRACKS: { id: TrackId; name: string; short: string }[] = [
-  { id: 'software', name: 'Software System Design', short: 'Software' },
+  { id: 'software', name: 'Software System Design', short: 'System Design' },
   { id: 'ml', name: 'ML & AI System Design', short: 'ML / AI' },
   { id: 'llm', name: 'LLM & GenAI Systems', short: 'LLM / GenAI' },
   { id: 'agentic', name: 'Agentic AI', short: 'Agentic AI' },
@@ -54,7 +56,7 @@ export const TRACKS: { id: TrackId; name: string; short: string }[] = [
 ]
 
 export const TRACK_BADGE: Record<TrackId, { label: string; short: string; cls: string }> = {
-  software: { label: 'Software System Design', short: 'Software', cls: 'text-sky-400 border-sky-400/30 bg-sky-400/10' },
+  software: { label: 'Software System Design', short: 'System Design', cls: 'text-sky-400 border-sky-400/30 bg-sky-400/10' },
   ml: { label: 'ML & AI System Design', short: 'ML / AI', cls: 'text-violet-400 border-violet-400/30 bg-violet-400/10' },
   llm: { label: 'LLM & GenAI Systems', short: 'LLM / GenAI', cls: 'text-amber-400 border-amber-400/30 bg-amber-400/10' },
   agentic: { label: 'Agentic AI', short: 'Agentic AI', cls: 'text-emerald-400 border-emerald-400/30 bg-emerald-400/10' },

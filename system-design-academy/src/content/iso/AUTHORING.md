@@ -181,3 +181,37 @@ This content is public. A reviewer will open every lesson and compare scenes.
    or `failure`.
 8. Paired concepts with similar titles must tell *different* stories with
    different nodes.
+
+## Foundations track (Linux, Containers, Networking)
+
+Files: `src/content/foundations/<subject>-<level>.ts`. Each exports one `FoundationPack`
+(`{ rows, lessons }`), currently empty. For every lesson add **one `FoundationRow`**
+(concept text, see `types.ts`) and **one `makeLesson`** with the same `slug`.
+Row `options[0]` is always the correct answer. `level` is `Basic`, `Intermediate`, or `Advanced`.
+
+Audience by level:
+- **Basic**: no prior knowledge; a school student or a newcomer. Define every term.
+  One everyday story, no jargon before it is explained. Show at most 8 nodes.
+- **Intermediate**: someone who already uses the tool and now needs to understand and
+  fix real situations. Use real commands, outputs, and error messages in the text.
+- **Advanced**: experienced engineers. Internals, trade-offs, failure modes,
+  performance, security, and decisions. Still tell a concrete story.
+
+Rules:
+- Real tool names only where the node truly is that tool (icons `linux`, `docker`,
+  `containerd`, `kubernetes`, `nginx`, `prometheus`, `grafana`, `postgresql`, `redis`,
+  `opentelemetry`, `vault`, `github`, `githubactions`, `terraform`, `ansible`).
+  Podman has no brand icon: use `container` and label the node `Podman`.
+- Facts must be well established and not version-specific. Prefer behavior that is
+  stable across mainstream distributions. If you are unsure, check the official
+  documentation (man7.org, docs.kernel.org, docs.docker.com, docs.podman.io, RFCs, MDN)
+  or leave the claim out. Never invent output, flags, or numbers; label example numbers.
+- Commands in text use backticks. Keep each command short and correct.
+- Every lesson has exactly the 8 steps (understand, parts, work, example, limits,
+  failure, apply, check) and follows all earlier rules (prediction on `failure`,
+  `err:true` flow on `apply`, 5 unique prompts per step, node notes, spacing, shapes).
+- Basic text: 55-85 words per paragraph. Intermediate and Advanced: 55-100.
+- Scene design differs between lessons: different nodes, layout, and shapes.
+- Make animation teach: `add` introduces a part, flows show order, `st` shows state.
+- Run `npm test -- tests/iso-lessons.test.ts src/content/concepts.test.ts` and fix
+  failures in your slugs only. The e2e/count tests are updated by the integrator.
