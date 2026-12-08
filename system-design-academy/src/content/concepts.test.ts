@@ -4,12 +4,12 @@ import { DIAGRAMS } from './diagrams'
 
 describe('Concepts curriculum', () => {
   it('covers every requested specialization and security at three levels', () => {
-    expect(CONCEPT_TRACKS.map(track => track.id)).toEqual(['software', 'ml', 'llm', 'agentic', 'cloud', 'security'])
-    expect(Object.fromEntries(CONCEPT_TRACKS.map(track => [track.id, CONCEPTS.filter(concept => concept.track === track.id).length]))).toEqual({ software: 14, ml: 13, llm: 13, agentic: 13, cloud: 13, security: 14 })
+    expect(CONCEPT_TRACKS.map(track => track.id)).toEqual(['foundations', 'software', 'ml', 'llm', 'agentic', 'cloud', 'security'])
+    expect(Object.fromEntries(CONCEPT_TRACKS.map(track => [track.id, CONCEPTS.filter(concept => concept.track === track.id).length]))).toEqual({ foundations: 30, software: 15, ml: 13, llm: 13, agentic: 13, cloud: 13, security: 14 })
     for (const track of CONCEPT_TRACKS) {
       const lessons = CONCEPTS.filter(concept => concept.track === track.id)
       expect(lessons.length, `${track.id} should have a substantial curriculum`).toBeGreaterThanOrEqual(9)
-      for (const level of ['Foundations', 'Intermediate', 'Advanced']) {
+      for (const level of ['Basic', 'Intermediate', 'Advanced']) {
         expect(lessons.some(concept => concept.level === level), `${track.id} needs ${level}`).toBe(true)
       }
     }

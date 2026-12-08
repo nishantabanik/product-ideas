@@ -28,7 +28,7 @@ function Walkthrough({ concept, lesson, index, goTo }: {
   const [coachOpen, setCoachOpen] = useState(false)
   const [coachSubject, setCoachSubject] = useState<{ index: number; component: CoachComponent }>()
   const step = lesson.steps[index]
-  const beginnerOpening = index === 0 && concept.level === 'Foundations'
+  const beginnerOpening = index === 0 && concept.level === 'Basic'
   const result = predictionResult?.index === index ? predictionResult : undefined
   const last = index === lesson.steps.length - 1
   const chapterKey = `concept/${concept.slug}/${step.id}`

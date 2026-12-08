@@ -38,7 +38,7 @@ export default function BlockView({ b, qkey }: { b: Block; qkey: string }) {
     case 'quiz': return <Quiz b={b} qkey={qkey} />
     case 'faq': return <Faq q={b.q} a={b.a} />
     case 'terms': return <div className="grid sm:grid-cols-2 gap-2">{b.items.map(t => <div key={t.term} className="card p-3"><div className="font-semibold text-accent text-sm">{t.term}</div><div className="text-sm text-muted">{t.def}</div></div>)}</div>
-    case 'steps': return <ol className="space-y-2">{b.items.map((s, i) => <li key={i} className="flex gap-3 items-start"><span className="w-7 h-7 shrink-0 grid place-items-center rounded-full bg-accent text-accent-fg text-sm font-bold">{i + 1}</span><span className="pt-0.5">{s}</span></li>)}</ol>
+    case 'steps': return <ol className="space-y-2">{b.items.map((s, i) => <li key={i} className="flex gap-3 items-start"><span className="w-7 h-7 shrink-0 grid place-items-center rounded-full bg-accent text-accent-fg text-sm font-bold">{i + 1}</span><div className="min-w-0 pt-0.5 break-words"><Markdownish text={s} /></div></li>)}</ol>
     case 'widget': return <Widget name={b.name} />
   }
 }

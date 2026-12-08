@@ -14,6 +14,11 @@ export type { ConceptDiagram, ConceptEdge, ConceptNode }
 const d = (id: string, title: string, caption: string, nodes: ConceptNode[], edges: ConceptEdge[]): [string, ConceptDiagram] => [id, { id, title, caption, nodes, edges }]
 
 const BASE_DIAGRAMS: Record<string, ConceptDiagram> = Object.fromEntries([
+  d('school-notice-path', 'From browser to school notice', 'The browser asks for the page. A running process reads the file and replies.', [
+    { id: 'browser', type: 'web-client', col: 0, row: 0, label: 'Student browser' },
+    { id: 'process', type: 'app-server', col: 1, row: 0, label: 'Notice server' },
+  ], [{ from: 'browser', to: 'process', label: 'request notice' }]),
+
   d('request-path', 'The life of a request', 'Name lookup, then a load balancer picks a healthy server, which checks a cache before touching the database.', [
     { id: 'client', type: 'web-client', col: 0, row: 1 },
     { id: 'dns', type: 'dns', col: 1, row: 0 },
@@ -471,6 +476,7 @@ export const DIAGRAMS: Record<string, ConceptDiagram> = {
 
 /** One anchor diagram per guide: the mental model a reader should leave with. */
 const BASE_GUIDE_DIAGRAM: Record<string, string> = {
+  'systems-foundations': 'school-notice-path',
   'servers-compute': 'request-path',
   'load-balancing': 'load-balancing',
   'app-state-sessions': 'sessions',

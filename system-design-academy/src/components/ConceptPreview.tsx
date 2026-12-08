@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowRight, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { CONCEPT_PREVIEWS } from '../content/concept-previews'
+import { previewFor } from '../content/concept-previews'
 import type { ConceptLevel, ConceptTrackId } from '../content/concepts'
+import type { FoundationSubject } from '../content/foundations'
 import NodeGlyph, { defOf } from './NodeGlyph'
 import './ConceptPreview.css'
 
-export default function ConceptPreview({ track, level }: { track: ConceptTrackId; level: ConceptLevel }) {
+export default function ConceptPreview({ track, level, subject }: { track: ConceptTrackId; level: ConceptLevel; subject?: FoundationSubject }) {
   const [open, setOpen] = useState(false)
   const [replay, setReplay] = useState(0)
-  const preview = CONCEPT_PREVIEWS[track][level]
+  const preview = previewFor(track, level, subject)
 
   return <details className="card mb-4 p-4" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="font-semibold cursor-pointer">Preview how the pieces fit together <span className="text-sm font-normal text-muted">· {level === 'Foundations' ? 'Basic' : level}</span></summary>
+    <summary className="font-semibold cursor-pointer">Preview how the pieces fit together <span className="text-sm font-normal text-muted">· {level}</span></summary>
     {open && <div className="mt-4 space-y-3">
       <div className="flex items-center gap-2">
         {preview.component && <span aria-hidden="true"><NodeGlyph type={preview.component} def={defOf(preview.component)} size={26} /></span>}

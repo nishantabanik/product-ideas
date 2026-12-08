@@ -17,6 +17,8 @@ import { BATCH_SW_1 } from './batch-sw-1'
 import { BATCH_SW_2 } from './batch-sw-2'
 import { CLOUD_FOUNDATIONS } from './cloud-foundations'
 import { CLOUD_PRACTICE } from './cloud-practice'
+import { FOUNDATION_LESSONS } from '../foundations'
+import { FIRST_SYSTEM } from './first-system'
 import type { LessonEntry } from './kit'
 import { LLM_FOUNDATIONS } from './llm-foundations'
 import { LLM_PRACTICE } from './llm-practice'
@@ -29,6 +31,8 @@ import { SOFTWARE_PRACTICE } from './software-practice'
 
 /** Every expanded isometric lesson, grouped by track and depth for maintainability. */
 export const TRACK_LESSONS: LessonEntry[] = [
+  ...FOUNDATION_LESSONS,
+  FIRST_SYSTEM,
   ...SOFTWARE_FOUNDATIONS,
   ...SOFTWARE_PRACTICE,
   ...ML_FOUNDATIONS,

@@ -1,17 +1,22 @@
 import { useEffect, useRef } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { CheckCircle2, Hammer, Wrench } from 'lucide-react'
 import { guideBySlug, labsFor } from '../content'
 import { chapterDiagram, guideDiagram } from '../content/diagrams'
+import { SYSTEMS_FOUNDATIONS, SYSTEMS_FOUNDATIONS_SLUG } from '../content/systems-foundations'
 import BlockView from '../components/BlockView'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import { useApp } from '../store'
 
 export default function GuidePage() {
   const { slug = '' } = useParams()
+  const { hash } = useLocation()
   const g = guideBySlug(slug)
   const { chaptersRead, markChapter, best } = useApp()
   const refs = useRef<Record<string, HTMLElement | null>>({})
+  useEffect(() => {
+    refs.current[hash.slice(1)]?.scrollIntoView?.()
+  }, [slug, hash])
   useEffect(() => {
     if (!g) return
     const io = new IntersectionObserver(es => es.forEach(e => {
@@ -49,6 +54,7 @@ export default function GuidePage() {
         <div className="grid sm:grid-cols-2 gap-2 mt-6">{g.chapters.map(c => <a key={c.id} href={`#${c.id}`} className="card p-3 hover:border-accent"><div className="font-medium text-sm">{c.title}</div><div className="text-xs text-muted">{c.summary}</div></a>)}</div>
         {g.chapters.map((c, i) => {
           const diagram = chapterDiagram(g, c)
+          const primer = g.slug === SYSTEMS_FOUNDATIONS_SLUG && SYSTEMS_FOUNDATIONS.find(topic => topic.chapter === c.id)
           // Show a figure only when the concept changes, so a long guide does not repeat the same diagram.
           const prev = i === 0 ? guideDiagram(g.slug)?.id : chapterDiagram(g, g.chapters[i - 1])?.id
           const show = diagram && diagram.id !== prev
@@ -56,6 +62,13 @@ export default function GuidePage() {
             <section key={c.id} id={c.id} data-ch={c.id} ref={el => { refs.current[c.id] = el }} className="pt-14 scroll-mt-16">
               <div className="flex items-baseline gap-3"><span className="text-4xl font-bold text-accent/70 font-mono">{String(i + 1).padStart(2, '0')}</span><span className="chip">{c.tag}</span></div>
               <h2 className="text-2xl font-bold mt-2">{c.title}</h2>
+              {primer && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <Link className="text-accent hover:underline" to={`/concepts/${primer.concept}`}>Watch the visual primer</Link>
+                {c.id === 'networking' && <>
+                  <Link className="text-accent hover:underline" to="/concepts/cloud-networking-path">Cloud routes &amp; firewalls</Link>
+                  <Link className="text-accent hover:underline" to="/concepts/sec-web-basics">Web &amp; API security</Link>
+                </>}
+              </div>}
               {show && <div className="mt-4"><ConceptDiagramView diagram={diagram} compact /></div>}
               <div className="space-y-5 mt-4">{c.blocks.map((b, j) => <BlockView key={j} b={b} qkey={`${g.slug}/${c.id}/${j}`} />)}</div>
               <div data-end={c.id} className="h-px" />
