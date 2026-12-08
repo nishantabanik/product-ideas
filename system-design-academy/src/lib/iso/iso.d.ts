@@ -33,4 +33,4 @@ export declare class Scene {
 export declare function stateAt(
   lesson: { nodes: IsoNodeLike[]; zones: IsoZoneLike[]; steps: Record<string, unknown>[] },
   index: number,
-): unknown
+): { vis: Set<string> }
