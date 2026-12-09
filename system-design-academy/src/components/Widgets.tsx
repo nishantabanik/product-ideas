@@ -33,6 +33,72 @@ function CacheLatency() {
   </>
 }
 
+export function cacheStampedeReads(keys: number, missesPerKey: number, jitterWindows: number) {
+  const total = keys * missesPerKey
+  return [
+    { strategy: 'Synchronized expiry', peak: total, total },
+    { strategy: 'TTL jitter', peak: Math.ceil(keys / jitterWindows) * missesPerKey, total },
+    { strategy: 'Request coalescing', peak: keys, total: keys },
+  ]
+}
+
+function CacheStampede() {
+  const [keys, setKeys] = useState(8)
+  const [misses, setMisses] = useState(20)
+  const [windows, setWindows] = useState(4)
+  const [prediction, setPrediction] = useState('')
+  const [revealed, setRevealed] = useState(false)
+
+  return <>
+    <p className="text-sm text-muted">Compare three ways to handle one wave of cache expirations. Every expired key gets the same burst of requests before its refill finishes.</p>
+    <Slider label="Keys expiring" value={keys} set={setKeys} min={1} max={12} />
+    <Slider label="Requests per key before refill" value={misses} set={setMisses} min={2} max={50} />
+    <Slider label="Expiry windows with TTL jitter" value={windows} set={setWindows} min={1} max={8} />
+    <form className="space-y-2" onSubmit={event => {
+      event.preventDefault()
+      setRevealed(true)
+    }}>
+      <label className="block text-sm">
+        <span className="block">Predict: Which change reduces total database reads across the whole wave?</span>
+        <select className="mt-1 max-w-full rounded-md border border-line bg-surface-2 p-2" required value={prediction} onChange={event => {
+          setPrediction(event.target.value)
+          setRevealed(false)
+        }}>
+          <option value="">Choose a prediction</option>
+          <option value="jitter">TTL jitter</option>
+          <option value="coalescing">Request coalescing</option>
+          <option value="neither">Neither</option>
+        </select>
+      </label>
+      <button type="submit" className="btn btn-primary text-sm">Run comparison</button>
+    </form>
+    <div role="status" className="text-sm">
+      {revealed && `${prediction === 'coalescing' ? 'Correct.' : 'Compare the total column.'} Request coalescing cuts total reads: one database read refills each key while the other callers wait.`}
+    </div>
+    {revealed && <>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <caption className="text-left text-muted">Database reads (updates as you move the sliders)</caption>
+          <thead><tr className="border-b border-line">
+            <th scope="col" className="p-2">Strategy</th>
+            <th scope="col" className="p-2">Peak per window</th>
+            <th scope="col" className="p-2">Total</th>
+          </tr></thead>
+          <tbody>{cacheStampedeReads(keys, misses, windows).map(row => (
+            <tr key={row.strategy} className="border-b border-line">
+              <th scope="row" className="p-2 font-medium">{row.strategy}</th>
+              <td className="p-2 font-mono">{row.peak}</td>
+              <td className="p-2 font-mono">{row.total}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">TTL jitter spreads expirations across keys. Try one key: jitter cannot split its burst. Coalescing still helps that key, even though all keys in its row expire together.</p>
+      <p className="text-xs text-muted">Model: Expirations are assigned evenly to fixed, non-overlapping refill windows. Real jitter randomizes TTLs; expirations can still overlap. This model counts reads without modeling database queues, latency, or failures.</p>
+    </>}
+  </>
+}
+
 function LittlesLaw() {
   const [rps, setRps] = useState(2000), [lat, setLat] = useState(120), [threads, setThreads] = useState(64), [servers, setServers] = useState(4)
   const inflight = rps * lat / 1000
@@ -95,12 +161,12 @@ function TokenCost() {
 }
 
 const TITLES: Record<WidgetName, string> = {
-  'cache-latency': 'Play with it: hit ratio vs latency', 'littles-law': "Play with it: Little's Law", 'replica-sizing': 'Play with it: sizing a fleet',
+  'cache-latency': 'Play with it: hit ratio vs latency', 'cache-stampede': 'Experiment: cache stampede', 'littles-law': "Play with it: Little's Law", 'replica-sizing': 'Play with it: sizing a fleet',
   availability: 'Play with it: availability math', 'token-cost': 'Play with it: LLM token budget',
 }
 
 export default function Widget({ name }: { name: WidgetName }) {
-  const W = { 'cache-latency': CacheLatency, 'littles-law': LittlesLaw, 'replica-sizing': ReplicaSizing, availability: Availability, 'token-cost': TokenCost }[name]
+  const W = { 'cache-latency': CacheLatency, 'cache-stampede': CacheStampede, 'littles-law': LittlesLaw, 'replica-sizing': ReplicaSizing, availability: Availability, 'token-cost': TokenCost }[name]
   return (
     <div className="card p-4 space-y-3 border-2 !border-accent/40">
       <div className="flex items-center gap-2 text-sm font-semibold"><SlidersHorizontal size={16} className="text-accent" />{TITLES[name]}</div>

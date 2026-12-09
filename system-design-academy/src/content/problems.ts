@@ -430,11 +430,12 @@ const PLAY: Record<string, Partial<Problem>> = {
     trafficRps: 20000, readRatio: 0.95, budget: 4000,
     required: ['cdn', 'app-server', 'redis', 'postgres'],
     requirements: [
-      r('r1', 'Serve 20,000 req/s', { type: 'throughput', rps: 20000 }, 30),
+      r('r1', 'Keep modeled demand within capacity at 20,000 req/s', { type: 'throughput', rps: 20000 }, 15),
       r('r2', 'Use an in-memory cache', { type: 'hasComponent', component: 'redis' }, 15),
       r('r3', 'No component above 90%', { type: 'maxUtil', pct: 90 }, 15),
-      r('r4', 'Stay within $4,000/month', { type: 'budget', usd: 4000 }, 25),
-      r('r5', 'p95 latency under 100 ms', { type: 'p95', ms: 100 }, 15),
+      r('r4', 'Stay within $4,000/month', { type: 'budget', usd: 4000 }, 10),
+      r('r5', 'Estimated p95 latency at most 100 ms', { type: 'p95', ms: 100 }, 10),
+      r('r6', 'Connect the client to the app, cache, and database in order', { type: 'path', through: ['app-server', 'redis', 'postgres'] }, 35),
     ],
     solution: {
       nodes: nodes([['c', 'web-client', 0], ['cdn', 'cdn', 1], ['lb', 'load-balancer', 2], ['app', 'app-server', 3, 7], ['cache', 'redis', 4], ['db', 'postgres', 5]]),
@@ -444,8 +445,8 @@ const PLAY: Record<string, Partial<Problem>> = {
     broken: { nodes: nodes([['c', 'web-client', 0], ['lb', 'load-balancer', 1], ['app', 'app-server', 2, 7], ['db', 'postgres', 3]]), edges: E('c>lb lb>app app>db') },
   },
   'Inventory Is Wrong': {
-    statement: 'A cached stock count says "in stock" after the last unit sold. 2,000 req/s, 70% reads. Keep the cache for reads, but make sure writes reach the database and invalidate cached entries.',
-    hint: 'Writes go to the database of record; the cache is a copy that must be invalidated.',
+    statement: 'A cached stock count says "in stock" after the last unit sold. 2,000 req/s, 70% reads. Keep the cache for reads, but make sure writes reach the database and invalidate cached entries. Set a 10-second TTL as a fallback if invalidation fails.',
+    hint: 'Writes go to the database of record; the cache is a copy that must be invalidated. Set the cache TTL in Details.',
     reference: 'Cache-aside with write-invalidate: reads check the cache, then the DB; writes update the DB and delete the key. Short TTLs bound staleness. Critical decisions like the final purchase must check the source of truth.',
     trafficRps: 2000, readRatio: 0.7, budget: 2900,
     required: ['app-server', 'redis', 'postgres'],
@@ -453,12 +454,14 @@ const PLAY: Record<string, Partial<Problem>> = {
       r('r1', 'Serve 2,000 req/s', { type: 'throughput', rps: 2000 }, 25),
       r('r2', 'Reads go app → cache → database', { type: 'path', through: ['load-balancer', 'app-server', 'redis', 'postgres'] }, 25),
       r('r3', 'No component above 85%', { type: 'maxUtil', pct: 85 }, 20),
-      r('r4', 'Stay within $2,900/month', { type: 'budget', usd: 2900 }, 30),
+      r('r4', 'Stay within $2,900/month', { type: 'budget', usd: 2900 }, 15),
+      r('r5', 'Set Redis TTL to 10 seconds', { type: 'config', component: 'redis', key: 'ttl', value: '10s' }, 15),
     ],
     solution: {
-      nodes: nodes([['c', 'web-client', 0], ['lb', 'load-balancer', 1], ['app', 'app-server', 2, 5], ['cache', 'redis', 3, 1, 1], ['db', 'postgres', 4]]),
+      nodes: nodes([['c', 'web-client', 0], ['lb', 'load-balancer', 1], ['app', 'app-server', 2, 5], ['cache', 'redis', 3, 1, 1], ['db', 'postgres', 4]])
+        .map(node => node.id === 'cache' ? { ...node, config: { ttl: '10s' } } : node),
       edges: E('c>lb lb>app app>cache app>db cache>db'),
-      explain: 'Reads use Redis; writes and checkout go straight to Postgres and invalidate keys. Postgres ~1,370 req/s (46%). $2,600/month.',
+      explain: 'Reads use Redis with a 10-second TTL. In the application, writes and checkout go straight to Postgres, and writes invalidate keys. Postgres ~1,370 req/s (46%). $2,600/month.',
     },
     broken: { nodes: nodes([['c', 'web-client', 0], ['lb', 'load-balancer', 1], ['app', 'app-server', 2, 3], ['cache', 'redis', 3]]), edges: E('c>lb lb>app app>cache') },
   },
@@ -489,7 +492,7 @@ const PLAY: Record<string, Partial<Problem>> = {
     required: ['cdn', 'app-server', 'redis', 'postgres'],
     requirements: [
       r('r1', 'Serve 30,000 req/s', { type: 'throughput', rps: 30000 }, 30),
-      r('r2', 'Edge cache in front', { type: 'hasComponent', component: 'cdn' }, 20),
+      r('r2', 'Connect the client through CDN, app, Redis, and Postgres in order', { type: 'path', through: ['cdn', 'app-server', 'redis', 'postgres'] }, 20),
       r('r3', 'No component above 90%', { type: 'maxUtil', pct: 90 }, 20),
       r('r4', 'Stay within $4,200/month', { type: 'budget', usd: 4200 }, 30),
     ],
@@ -508,7 +511,7 @@ const PLAY: Record<string, Partial<Problem>> = {
     required: ['app-server', 'queue', 'worker', 'email-provider'],
     requirements: [
       r('r1', 'Serve 1,200 req/s', { type: 'throughput', rps: 1200 }, 25),
-      r('r2', 'Email via app → queue → worker', { type: 'path', through: ['app-server', 'queue', 'worker'] }, 25),
+      r('r2', 'Connect app → queue → worker → email provider', { type: 'path', through: ['app-server', 'queue', 'worker', 'email-provider'] }, 25),
       r('r3', 'App servers never call the email provider directly', { type: 'noEdge', from: 'app-server', to: 'email-provider' }, 25),
       r('r4', 'Stay within $3,200/month', { type: 'budget', usd: 3200 }, 25),
     ],
@@ -547,7 +550,7 @@ const PLAY: Record<string, Partial<Problem>> = {
     requirements: [
       r('r1', 'Serve 500 req/s', { type: 'throughput', rps: 500 }, 25),
       r('r2', 'Use a dead letter queue', { type: 'hasComponent', component: 'dlq' }, 20),
-      r('r3', 'Failures flow queue → worker → DLQ', { type: 'path', through: ['queue', 'worker', 'dlq'] }, 30),
+      r('r3', 'Connect a path through queue → worker → DLQ', { type: 'path', through: ['queue', 'worker', 'dlq'] }, 30),
       r('r4', 'Stay within $2,500/month', { type: 'budget', usd: 2500 }, 25),
     ],
     solution: {

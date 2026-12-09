@@ -12,11 +12,9 @@ import { ROLES, roleById } from './roles'
 import { COMPANY_PACKS, companyPackById } from './companies'
 import { CASE_STUDIES } from './cases'
 import { CLOUD_PROVIDERS, cloudProviderById } from './cloud-providers'
-import { SYSTEMS_FOUNDATIONS_GUIDE } from './systems-foundations'
 import type { Guide, Problem, TrackId, WidgetName } from './types'
 
 export const GUIDES: Guide[] = [
-  SYSTEMS_FOUNDATIONS_GUIDE,
   ...GUIDES_SOFTWARE_A,
   ...GUIDES_SOFTWARE_B,
   ...GUIDES_SOFTWARE_C,
@@ -83,6 +81,9 @@ export const resolveProblemMode = (idOrPairId: string): { problem: Problem; mode
   if (!problem) return undefined
   return { problem, mode: problemModeFor(idOrPairId, problem) }
 }
+
+export const hasReviewableFix = (p: Problem): boolean =>
+  Boolean(p.playable && p.broken && p.requirements?.length && p.fixId !== p.buildId)
 
 /** Problems belonging to a guide: explicit labIds, else matched by section name. */
 export function labsFor(g: Guide): Problem[] {

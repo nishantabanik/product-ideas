@@ -825,6 +825,7 @@ const caching: Guide = {
     ch('hot-keys-stampedes', 'Advanced', 'Hot keys and stampedes', 'Popular keys concentrate load; synchronised expiry turns one miss into thousands.', [
       p('A cache stampede (thundering herd) happens when a popular key expires and every request that arrives before it is refilled misses at once. They all hit the database for the same row.'),
       quiz('A homepage key gets 50,000 concurrent requests when it expires and rebuilding takes 200 ms. Without protection, roughly how many hit the database?', ['1', 'Up to 50,000', '500', '0'], 1, 'Every request in that window misses and queries the source. Single-flight would reduce this to 1.'),
+      { kind: 'widget', name: 'cache-stampede' },
       table('Stampede defences', ['Technique', 'How it helps'], [
         ['Single-flight / request coalescing', 'Only one caller rebuilds; others wait for that result'],
         ['Lock key (SET NX)', 'Distributed version of single-flight across servers'],

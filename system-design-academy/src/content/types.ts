@@ -23,7 +23,7 @@ export interface ComponentDef {
 }
 
 /** Rich guide content blocks. */
-export type WidgetName = 'cache-latency' | 'littles-law' | 'replica-sizing' | 'availability' | 'token-cost'
+export type WidgetName = 'cache-latency' | 'cache-stampede' | 'littles-law' | 'replica-sizing' | 'availability' | 'token-cost'
 export type Block =
   | { kind: 'p'; text: string }
   | { kind: 'h'; text: string }

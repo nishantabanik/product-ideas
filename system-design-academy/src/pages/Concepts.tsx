@@ -37,7 +37,7 @@ export default function Concepts() {
     return matchesLevel && haystack.includes(query.trim().toLowerCase())
   }), [allTrackLessons, level, query])
   const levels = level === 'All levels' ? ['Basic', 'Intermediate', 'Advanced'] as ConceptLevel[] : [level]
-  const learnPath = trackInfo.id === 'foundations' ? '/learn/systems-foundations' : `/learn?track=${trackInfo.id}`
+  const learnPath = `/learn?track=${trackInfo.id === 'foundations' ? 'software' : trackInfo.id}`
   // Foundations shows the level switch inside the first visible stage header instead of its own row.
   const compactFilters = trackInfo.id === 'foundations'
   const visibleLevels = levels.filter(currentLevel => lessons.some(concept => concept.level === currentLevel))

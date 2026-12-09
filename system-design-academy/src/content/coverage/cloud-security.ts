@@ -1,0 +1,138 @@
+export const cloudSecurityCoverage: Record<string, Record<string, string>> = {
+  'kubernetes-cluster-architecture': {
+    'k8s-control-plane': 'extend:CLD0001:Route cluster mutations through the API server and keep etcd private',
+    'k8s-data-plane': 'extend:CLD0014:Scale pod replicas from queue depth rather than adding nodes',
+    'k8s-resilience': 'extend:CLD0013:Preserve available replicas during node drains with disruption budgets and zone spread',
+  },
+  'iac-terraform-state': {
+    'tf-state': 'extend:CLD0002:Reject concurrent writes to the remote state backend',
+    'tf-modules': 'extend:CLD0016:Pin reviewed module versions independently per environment',
+    'tf-drift': 'extend:CLD0002:Detect out-of-band changes with a scheduled read-only plan',
+  },
+  'gitops-cicd-pipelines': {
+    'gitops-push-pull': 'extend:CLD0003:Reconcile Git state from inside the cluster without cluster credentials in CI',
+    'gitops-supply-chain': 'extend:CLD0003:Promote the signed image digest only after each canary health gate passes',
+  },
+  'slo-sre-error-budgets': {
+    'sre-slis': 'extend:CLD0004:Compute the 28-day error budget from a user-facing SLO',
+    'sre-burn': 'extend:CLD0004:Page only when both short and long windows breach the burn threshold',
+  },
+  'incident-response-oncall': {
+    'inc-roles': 'extend:CLD0023:Route escalation and status updates to the right incident roles',
+    'inc-postmortem': 'new:Turn an incident timeline and measured impact into owned corrective actions',
+  },
+  'multi-region-disaster-recovery': {
+    'dr-tiers': 'extend:CLD0005:Choose the lowest-cost recovery tier that meets RPO and RTO',
+    'dr-gamedays': 'extend:CLD0025:Prove the old writer is fenced before promoting the replica',
+  },
+  'cloud-observability-stack': {
+    'obs-pillars': 'new:Match metrics, logs, and traces to the questions each signal answers',
+    'obs-otel': 'extend:CLD0027:Route workload telemetry through a gateway that scrubs data before export',
+  },
+  'finops-cloud-cost-engineering': {
+    'finops-levers': 'extend:CLD0030:Use Spot for interruptible batch work and retain on-demand fallback',
+  },
+  'aws-cloud-architecture': {
+    'aws-pillars': 'new:Place AWS compute in private subnets across AZs behind an ALB and CloudFront',
+    'aws-net': 'extend:CLD0031:Reach AWS services through private endpoints without routing through NAT',
+  },
+  'aws-migration-landing-zone': {
+    'aws-lz': 'extend:CLD0006:Separate workload and audit accounts and attach SCP guardrails by OU',
+    'aws-7rs': 'extend:CLD0007:Match VM rehosting and managed database migration to the right services',
+  },
+  'azure-cloud-architecture': {
+    'az-core': 'extend:CLD0008:Route spoke egress through the hub firewall and keep data endpoints private',
+  },
+  'azure-migration-landing-zone': {
+    'az-lz': 'extend:CLD0008:Assign Azure Policy initiatives at the management-group boundary',
+    'az-mig': 'extend:CLD0009:Validate replication before cutting over to Azure SQL',
+  },
+  'gcp-cloud-architecture': {
+    'gcp-net': 'extend:CLD0011:Route global Anycast traffic to healthy regional backends',
+    'gcp-data': 'reuse:CLD0011:r3',
+  },
+  'gcp-migration-landing-zone': {
+    'gcp-lz': 'extend:CLD0010:Put Shared VPC subnets in a host project and attach workload service projects',
+    'gcp-mig': 'extend:CLD0044:Promote VM-derived container workloads in waves with health-gated rollback',
+  },
+  'security-foundations': {
+    'assets-risk': 'extend:SEC0006:Link a protected asset, threat, weakness, impact, and verifiable control',
+    'trust-boundaries': 'reuse:SEC0006:r2',
+    'cia-properties': 'new:Match confidentiality, integrity, and availability failures to testable controls',
+    'identity-basics': 'extend:SEC0006:Deny a protected action when a verified caller lacks resource permission',
+    'data-crypto': 'new:Choose a salted password hash for verification without plaintext recovery',
+    'verify-controls': 'extend:SEC0006:Verify both allow and deny outcomes with scoped audit evidence and an owner',
+  },
+  'software-security-engineering': {
+    'secure-design': 'extend:SEC0001:Link a tenant access risk to an enforcement point and acceptance check',
+    'object-authorization': 'extend:SEC0001:Enforce object ownership on reads, writes, and scoped queries',
+    'web-boundaries': 'extend:SEC0001:Reject cookie-authenticated state changes without valid CSRF protection',
+    'workload-identity-mtls': 'extend:CLD0001:Require mutual peer authentication and separately authorize the request',
+    'input-egress': 'new:Verify typed inputs, parameter binding, and restricted outbound destinations',
+    'dependencies-releases': 'extend:CLD0018:Verify provenance for the exact artifact approved for release',
+    'software-incident': 'extend:SEC0005:Revoke the affected credential and preserve scoped audit evidence',
+  },
+  'ml-security-engineering': {
+    'ml-assets': 'extend:SEC0002:Bind a promoted model version to its dataset, training run, and approver',
+    'data-integrity': 'extend:SEC0002:Require an approved dataset manifest and validate schema and labels before training',
+    'model-artifacts': 'extend:SEC0002:Verify the approved model digest and prevent serving identity from writing to the registry',
+    'ml-privacy': 'new:Verify data minimization, scoped access, and retention for sensitive ML inputs and logs',
+    'ml-inference': 'extend:ML0045:Apply caller-scoped authorization and compute quotas before inference',
+    'ml-security-eval': 'extend:SEC0002:Gate model promotion on versioned security evaluations with clear pass criteria',
+  },
+  'llm-genai-security-engineering': {
+    'llm-threat-model': 'extend:SEC0003:Mark where untrusted context, private data, and action authority cross boundaries',
+    'llm-injection': 'extend:AGT0008:Keep untrusted content from changing tool permissions',
+    'rag-acl': 'extend:SEC0003:Apply caller document permissions before retrieval ranking and context construction',
+    'llm-tools': 'extend:SEC0003:Authorize the caller, action, and target independently of schema validation',
+    'llm-data-protection': 'extend:LLM0010:Remove unneeded sensitive data before provider transfer and logging',
+    'llm-evaluation': 'extend:LLM0011:Gate releases on bounded authorization, privacy, and task utility checks',
+  },
+  'agentic-ai-security-engineering': {
+    'agent-authority': 'extend:SEC0007:Bind delegated credentials to the caller, action scope, audience, and expiry',
+    'agent-tool-contracts': 'extend:SEC0007:Require narrow schemas, trusted caller context, and isolated tool execution',
+    'agent-untrusted': 'extend:AGT0008:Preserve source and tenant metadata without granting observations authority',
+    'agent-approval': 'extend:SEC0007:Bind approval to the exact action and reject stale or changed approvals',
+    'agent-protocols': 'extend:AGT0006:Enforce per-server scopes and isolate untrusted tool server runtimes',
+    'agent-assurance': 'extend:AGT0001:Stop runaway runs at a fixed budget and record the reason',
+  },
+  'cloud-platform-security-engineering': {
+    'cloud-identity': 'extend:SEC0004:Replace shared keys with short-lived scoped workload credentials',
+    'cloud-secrets': 'extend:CLD0038:Scope secret reads to the workload and verify rotation and revocation',
+    'cloud-network': 'extend:SEC0004:Allow required paths and reject disallowed ingress and egress',
+    'cloud-policy': 'extend:CLD0039:Verify policy allow and deny cases, drift detection, and exception expiry',
+    'cloud-workloads': 'extend:CLD0015:Enforce namespace isolation and reject privileged workload settings',
+    'cloud-delivery': 'extend:CLD0017:Separate plan and apply authority and bind approval to the reviewed plan',
+    'cloud-detect-recover': 'extend:SEC0005:Route cloud identity events to an owned containment and evidence path',
+  },
+  'security-engineering-assurance': {
+    'assurance-model': 'new:Match a scoped security claim to evidence and record what the evidence leaves open',
+    'security-metrics': 'extend:SEC0005:Calculate containment time from timestamped decisions and outcomes',
+    'incident-practice': 'new:Run a bounded response tabletop with containment, evidence, and tracked follow-up',
+    'risk-exceptions': 'new:Reject a risk exception without an owner, compensating control, and expiry',
+  },
+  'llm-guardrails-safety': {
+    'guard-layers': 'extend:LLM0010:Put input screening and output validation on the correct sides of inference',
+    'guard-pii': 'extend:LLM0010:Keep unneeded personal data out of model requests, responses, and logs',
+    'guard-injection': 'extend:SEC0007:Ensure untrusted content cannot grant tool authority or expose protected data',
+    'guard-fallback': 'extend:LLM0010:Fail closed on authorization and choose a privacy-preserving content fallback',
+    'guard-actions': 'extend:SEC0007:Re-authorize the exact operation at execution independently of content filtering',
+    'guard-evaluation': 'extend:LLM0011:Check unauthorized disclosure and side effects alongside legitimate task success',
+  },
+  'prompt-injection-agent-safety': {
+    'pinj-types': 'extend:AGT0008:Distinguish direct user input from instructions embedded in untrusted content',
+    'pinj-defences': 'extend:SEC0007:Layer caller-bound capabilities, independent authorization, and action approval',
+    'pinj-testing': 'extend:AGT0010:Verify that protected outcomes stay blocked while benign tasks still succeed',
+    'pinj-safe-design': 'extend:SEC0007:Limit each run to the minimum data and tools with cancellation and revocation',
+    'pinj-data-boundaries': 'extend:SEC0003:Keep unauthorized retrieval and stale permission scope out of model context',
+    'pinj-action-controls': 'reuse:SEC0007:r2',
+  },
+  'cloud-zero-trust-security': {
+    'zt-identity': 'extend:CLD0012:Verify workload-bound federation replaces static keys',
+    'zt-policy': 'extend:CLD0012:Test admission policy outcomes and detect drift after deployment',
+    'zt-data': 'extend:CLD0038:Separate key administration from data access and verify revocation',
+    'zt-network': 'extend:CLD0012:Verify only required workload connections and egress destinations are allowed',
+    'zt-workload': 'extend:CLD0015:Reject privileged pods and verify deployed workload boundaries',
+    'zt-evidence': 'extend:CLD0012:Record deny and revocation evidence and verify scoped recovery',
+  },
+}
