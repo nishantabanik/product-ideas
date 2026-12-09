@@ -14,9 +14,11 @@ import { useApp, grantBadge, type SavedDesign } from '../store'
 import { simulate, type SimResult } from '../sim/engine'
 import { chat } from '../ai/providers'
 import { formatAriaLiveScore } from '../components/a11y'
+import ChaosPanel from '../features/proof-platform/ChaosPanel'
+import { PROOF_PLATFORM_FLAGS } from '../features/proof-platform/config'
 
 type LeftTab = 'problem' | 'requirements' | 'hint' | 'reference' | 'calc' | 'notes'
-type MainTab = 'canvas' | 'results' | 'solution' | 'coach'
+type MainTab = 'canvas' | 'results' | 'solution' | 'coach' | 'war-room'
 
 export default function ProblemPage() {
   const { id = '' } = useParams()
@@ -125,9 +127,9 @@ export default function ProblemPage() {
         <span>Chapter check: {checkpoint.requirement.text}</span>
       </div>}
       <div className="flex gap-1 px-4 border-b border-line">
-        {(['canvas', 'results', 'solution', 'coach'] as MainTab[]).map(t => {
+        {(['canvas', 'results', 'solution', 'coach', ...(PROOF_PLATFORM_FLAGS.chaosDrills ? ['war-room'] : [])] as MainTab[]).map(t => {
           const disabled = (t === 'results' && !submitted) || (t === 'solution' && interview)
-          return <button key={t} disabled={disabled} onClick={() => setMain(t)} className={`px-3 py-2 text-xs uppercase tracking-wider border-b-2 ${disabled ? 'disabled:opacity-40' : ''} ${main === t ? 'border-accent' : 'border-transparent text-muted'}`}>{t === 'coach' ? 'AI Coach' : t}</button>
+          return <button key={t} disabled={disabled} onClick={() => setMain(t)} className={`px-3 py-2 text-xs uppercase tracking-wider border-b-2 ${disabled ? 'disabled:opacity-40' : ''} ${main === t ? 'border-accent' : 'border-transparent text-muted'}`}>{t === 'coach' ? 'AI Coach' : t === 'war-room' ? 'War Room' : t}</button>
         })}
       </div>
       <div className="flex-1 min-h-0 relative">
@@ -141,6 +143,15 @@ export default function ProblemPage() {
          {main === 'results' && submitted && <Results p={p} mode={mode} r={submitted} budget={p.budget} mine={cachingPilot || checkpoint ? submission?.design : live.current?.d} solution={p.solution} onLoadDesign={handleLoadDesign} cachingPilot={cachingPilot} interview={interview} checkpoint={checkpoint} />}
         {main === 'solution' && <Solution p={p} />}
         {main === 'coach' && <Coach problemText={`${p.title}\n${p.statement ?? ''}\nRequirements:\n${(p.requirements ?? []).map(r => '- ' + r.text).join('\n')}`} getDesign={() => live.current} onDone={() => { grantBadge('ai-coach'); award(5) }} />}
+        {main === 'war-room' && PROOF_PLATFORM_FLAGS.chaosDrills && (
+          <ChaosPanel
+            nodes={(live.current?.d.nodes ?? initial?.nodes ?? []).map(n => ({ id: n.id, type: n.type, replicas: n.replicas ?? 1, config: n.config }))}
+            edges={(live.current?.d.edges ?? initial?.edges ?? []).map(([source, target]) => ({ source, target }))}
+            trafficRps={p.trafficRps ?? 1000}
+            readRatio={p.readRatio ?? 0.9}
+            requirements={p.requirements}
+          />
+        )}
         </div>
       </div>
       <div className="sr-only" aria-live="polite" aria-atomic="true">

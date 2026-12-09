@@ -11,6 +11,7 @@ import { FOUNDATION_SUBJECTS } from '../content/foundations'
 import { ISO_LESSONS } from '../content/iso-lessons'
 import { VISUAL_CONCEPTS } from '../content/visual-concepts'
 import { useApp } from '../store'
+import NextStepStrip from '../features/proof-platform/NextStepStrip'
 
 const TRACK_DIAGRAMS: Record<string, string> = { software: 'request-path', ml: 'ml-lifecycle', llm: 'rag', agentic: 'agentic-loop-diag', cloud: 'k8s-arch-diag', security: 'security-threat-model' }
 
@@ -55,6 +56,7 @@ export default function ConceptPage() {
       <progress className="block mt-2 h-1.5 w-full accent-accent" aria-label="Learning steps completed" value={completed} max={steps.length} />
     </section>
     {references}
+    <NextStepStrip slug={concept.slug} track={concept.track} />
     {lessonNavigation}
   </main>
 
@@ -89,6 +91,7 @@ export default function ConceptPage() {
         })}
 
         {references}
+        <NextStepStrip slug={concept.slug} track={concept.track} />
         {lessonNavigation}
       </article>
     </div>
