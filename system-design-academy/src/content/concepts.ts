@@ -1,7 +1,6 @@
 import type { Block, Chapter, TrackId } from './types'
 import { storyChecks } from './concept-story-checks'
 import { FOUNDATION_ROWS, FOUNDATION_SUBJECTS, type FoundationSubject } from './foundations'
-import { SYSTEMS_FOUNDATIONS, SYSTEMS_FOUNDATIONS_SLUG } from './systems-foundations'
 import { ISO_LESSONS } from './iso-lessons'
 import { VISUAL_CONCEPTS } from './visual-concepts'
 
@@ -264,7 +263,6 @@ export const CONCEPTS: ConceptLesson[] = allSeeds.map((seed, index) => {
   const options = [...seed.options.slice(rotation), ...seed.options.slice(0, rotation)]
   const answer = (seed.answer - rotation + seed.options.length) % seed.options.length
   const lessonSeed = { ...seed, options, answer }
-  const practice = SYSTEMS_FOUNDATIONS.find(topic => topic.concept === seed.slug)
   const chapters = [
     chapter('understand', 'Mental model', seed.title, seed.summary, p(seed.core), key(seed.summary)),
     chapter('mechanism', 'How it works', 'Trace the mechanism', 'Follow the moving parts in the order they act.', p(seed.mechanism), p(`Worked example: ${seed.example}`)),
@@ -278,9 +276,8 @@ export const CONCEPTS: ConceptLesson[] = allSeeds.map((seed, index) => {
     order: seed.order ?? index + 1,
     chapters,
     nextSteps: [
-      ...(practice ? [{ label: `Practice ${practice.title} in Learn`, to: `/learn/${SYSTEMS_FOUNDATIONS_SLUG}#${practice.chapter}` }] : []),
       ...(seed.track === 'foundations'
-        ? [{ label: 'Practice in a small web service', to: `/learn/${SYSTEMS_FOUNDATIONS_SLUG}#${seed.subject ?? 'linux'}` }]
+        ? [{ label: 'Explore the architecture guides', to: '/learn?track=software' }]
         : [
             { label: 'Explore the related architecture guides', to: `/learn?track=${seed.track}` },
             ...(seed.track === 'security' ? [{ label: 'Open the Security design roadmap', to: '/roadmaps?track=security' }] : [{ label: 'Try a design problem', to: `/problems?track=${seed.track}` }]),

@@ -107,7 +107,7 @@ export default function TrackPage() {
     )
   }
 
-  if (!g) return <div className="p-16 text-center">Not found.</div>
+  if (!g) return <div className="p-16 text-center">Not found. <Link className="text-accent" to="/roadmaps">Back to roadmaps</Link></div>
   const siblings = GUIDES.filter(x => x.track === g.track && x.group === g.group)
   const all = siblings.flatMap(labsFor)
   const solved = all.filter(p => (best[p.id] ?? 0) >= 70).length

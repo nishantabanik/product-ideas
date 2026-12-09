@@ -186,10 +186,14 @@ describe('F01–F06: Curriculum, Diagrams, and Simulator E2E', () => {
     expect(await renderRoute('/concepts?track=ml')).not.toContain('aria-label="Foundations subject"')
   })
 
-  it('keeps the hands-on Systems Foundations guide in Learn', async () => {
-    const guide = await renderRoute('/learn/systems-foundations')
-    for (const id of ['linux', 'containers', 'networking', 'design']) expect(guide).toContain(`id="${id}"`)
-    for (const lab of ['SSA0041', 'FTS0041']) expect(guide).toContain(`/problems/${lab}`)
+  it('removes the manual web-service guide and its Concepts links', async () => {
+    expect(await renderRoute('/learn/systems-foundations')).toContain('Guide not found')
+    expect(await renderRoute('/learn?track=software')).not.toContain('Build and Diagnose a Small Web Service')
+    const { CONCEPTS } = await requireModule<{ CONCEPTS: { nextSteps: { to: string }[] }[] }>('src/content/concepts.ts')
+    for (const concept of CONCEPTS) {
+      expect(concept.nextSteps.some(step => step.to.includes('systems-foundations'))).toBe(false)
+    }
+    expect(await renderRoute('/concepts?track=foundations')).not.toContain('/learn/systems-foundations')
     for (const track of ['software', 'ml', 'llm', 'agentic', 'cloud', 'security']) {
       const conceptsPage = await renderRoute(`/concepts?track=${track}`)
       expect(conceptsPage).not.toContain('beginner path')

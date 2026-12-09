@@ -7,10 +7,11 @@ import Calculator from '../components/Calculator'
 import Markdownish from '../components/Markdownish'
 import ModelPicker from '../components/ModelPicker'
 import { ProblemFooterSlot, ProblemResultsSlot, ProblemToolbarSlot } from '../components/ProblemExtensions'
-import { guideForProblem, problemById, resolveProblemMode } from '../content'
+import { guideForProblem, hasReviewableFix, problemById, resolveProblemMode } from '../content'
 import { COMPONENT_MAP } from '../content/components'
+import { chapterPractice } from '../content/coverage/chapter-practice'
 import { useApp, grantBadge, type SavedDesign } from '../store'
-import type { SimResult } from '../sim/engine'
+import { simulate, type SimResult } from '../sim/engine'
 import { chat } from '../ai/providers'
 import { formatAriaLiveScore } from '../components/a11y'
 
@@ -25,14 +26,19 @@ export default function ProblemPage() {
   const p = resolved?.problem
   const mode: 'build' | 'fix' = sp.get('mode') === 'fix' ? 'fix' : sp.get('mode') === 'build' ? 'build' : (resolved?.mode ?? 'build')
   const interview = sp.get('interview') === '1'
+  const cachingPilot = p?.id === 'SSA0021'
+  const practice = chapterPractice(sp.get('chapter'))
+  const checkpoint = mode === 'fix' && !interview && practice?.kind === 'reuse' && practice.problem.id === p?.id ? practice : undefined
   const { best, designs, saveDesign, submit, lists, toggleList, notes, setNote, award } = useApp()
   const [left, setLeft] = useState<LeftTab>('problem')
-  const [main, setMain] = useState<MainTab>('canvas')
-  const [submitted, setSubmitted] = useState<SimResult | null>(null)
+  const [selectedTab, setMain] = useState<MainTab>('canvas')
+  const [submission, setSubmission] = useState<{ key: string; design: SavedDesign; result: SimResult } | null>(null)
   const [resetKey, setResetKey] = useState(0)
   const [customLoad, setCustomLoad] = useState<SavedDesign | undefined>()
   const live = useRef<{ d: SavedDesign; r: SimResult } | null>(null)
   const storeKey = `${p?.id ?? id}:${mode}`
+  const submitted = submission?.key === storeKey ? submission.result : null
+  const main = selectedTab === 'results' && !submitted ? 'canvas' : selectedTab
   const initial = useMemo(() => designs[storeKey] ?? (mode === 'fix' && p?.broken ? { nodes: p.broken.nodes.map(n => ({ ...n, replicas: n.replicas ?? 1 })), edges: p.broken.edges } : undefined), [storeKey, mode]) // eslint-disable-line react-hooks/exhaustive-deps
   const [secs, setSecs] = useState(45 * 60)
   useEffect(() => { if (!interview) return; const t = setInterval(() => setSecs(s => Math.max(0, s - 1)), 1000); return () => clearInterval(t) }, [interview])
@@ -43,8 +49,12 @@ export default function ProblemPage() {
 
   const doSubmit = () => {
     if (!live.current) return
-    setSubmitted(live.current.r)
-    submit(p.id, live.current.r.score, live.current.r.checks)
+    const { d, r } = live.current
+    const result = cachingPilot || checkpoint
+      ? simulate(d.nodes, d.edges.map(([source, target]) => ({ source, target })), p)
+      : r
+    setSubmission({ key: storeKey, design: d, result })
+    submit(p.id, result.score, result.checks)
     setMain('results')
     if (interview) grantBadge('interview')
   }
@@ -92,7 +102,7 @@ export default function ProblemPage() {
           <Link to={`/problems/${p.buildId}`} className={`px-2 py-0.5 rounded border ${mode === 'build' ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-line text-muted hover:text-fg'}`}>
             Build: {p.buildId}
           </Link>
-          <Link to={`/problems/${p.fixId}`} className={`px-2 py-0.5 rounded border ${mode === 'fix' ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-line text-muted hover:text-fg'}`}>
+          <Link to={checkpoint?.fixUrl ?? `/problems/${p.fixId}`} className={`px-2 py-0.5 rounded border ${mode === 'fix' ? 'border-accent bg-accent/15 text-accent font-semibold' : 'border-line text-muted hover:text-fg'}`}>
             Fix: {p.fixId}
           </Link>
         </div>
@@ -104,12 +114,16 @@ export default function ProblemPage() {
           {interview && <span className={`font-mono text-sm flex items-center gap-1 ${secs < 300 ? 'text-bad' : ''}`}><Timer size={15} />{String(Math.floor(secs / 60)).padStart(2, '0')}:{String(secs % 60).padStart(2, '0')}</span>}
           <div className="flex border border-line rounded-md overflow-hidden text-xs">
             <button onClick={() => nav(`/problems/${p.buildId}`)} className={`px-2.5 py-1.5 ${mode === 'build' && !interview ? 'bg-accent text-accent-fg' : ''}`}>Build</button>
-            <button disabled={!p.broken} onClick={() => nav(`/problems/${p.fixId}`)} className={`px-2.5 py-1.5 flex items-center gap-1 disabled:opacity-40 ${mode === 'fix' ? 'bg-accent text-accent-fg' : ''}`}><Wrench size={12} />Fix</button>
+            <button disabled={!p.broken} onClick={() => nav(checkpoint?.fixUrl ?? `/problems/${p.fixId}`)} className={`px-2.5 py-1.5 flex items-center gap-1 disabled:opacity-40 ${mode === 'fix' ? 'bg-accent text-accent-fg' : ''}`}><Wrench size={12} />Fix</button>
             <button onClick={() => setSp(interview ? {} : { interview: '1' })} className={`px-2.5 py-1.5 flex items-center gap-1 ${interview ? 'bg-accent text-accent-fg' : ''}`}><Clock size={12} />Interview</button>
           </div>
           <button onClick={() => toggleList('Favorites', p.id)} className="btn btn-ghost !p-2" title="Save to Favorites"><Bookmark size={15} fill={fav ? 'currentColor' : 'none'} /></button>
         </div>
       </div>
+      {checkpoint && <div className="flex flex-wrap gap-x-3 px-4 py-2 border-b border-line text-sm">
+        <Link className="text-accent" to={checkpoint.learnUrl}>← {checkpoint.chapter.title}</Link>
+        <span>Chapter check: {checkpoint.requirement.text}</span>
+      </div>}
       <div className="flex gap-1 px-4 border-b border-line">
         {(['canvas', 'results', 'solution', 'coach'] as MainTab[]).map(t => {
           const disabled = (t === 'results' && !submitted) || (t === 'solution' && interview)
@@ -124,7 +138,7 @@ export default function ProblemPage() {
             onChange={(d, r) => { live.current = { d, r }; saveDesign(storeKey, d) }} />
         </div>
         <div className={main === 'canvas' ? 'hidden' : 'absolute inset-0 z-10 bg-bg'}>
-        {main === 'results' && submitted && <Results p={p} mode={mode} r={submitted} budget={p.budget} mine={live.current?.d} solution={p.solution} onLoadDesign={handleLoadDesign} />}
+         {main === 'results' && submitted && <Results p={p} mode={mode} r={submitted} budget={p.budget} mine={cachingPilot || checkpoint ? submission?.design : live.current?.d} solution={p.solution} onLoadDesign={handleLoadDesign} cachingPilot={cachingPilot} interview={interview} checkpoint={checkpoint} />}
         {main === 'solution' && <Solution p={p} />}
         {main === 'coach' && <Coach problemText={`${p.title}\n${p.statement ?? ''}\nRequirements:\n${(p.requirements ?? []).map(r => '- ' + r.text).join('\n')}`} getDesign={() => live.current} onDone={() => { grantBadge('ai-coach'); award(5) }} />}
         </div>
@@ -142,19 +156,35 @@ export default function ProblemPage() {
   )
 }
 
-function Results({ p, mode, r, budget, mine, solution, onLoadDesign }: { p: NonNullable<ReturnType<typeof problemById>>; mode: 'build' | 'fix'; r: SimResult; budget?: number; mine?: SavedDesign; solution?: NonNullable<ReturnType<typeof problemById>>['solution']; onLoadDesign?: (d: SavedDesign) => void }) {
+function Results({ p, mode, r, budget, mine, solution, onLoadDesign, cachingPilot, interview, checkpoint }: { p: NonNullable<ReturnType<typeof problemById>>; mode: 'build' | 'fix'; r: SimResult; budget?: number; mine?: SavedDesign; solution?: NonNullable<ReturnType<typeof problemById>>['solution']; onLoadDesign?: (d: SavedDesign) => void; cachingPilot: boolean; interview: boolean; checkpoint?: Extract<ReturnType<typeof chapterPractice>, { kind: 'reuse' }> }) {
   const [cmp, setCmp] = useState(false)
   const rows = cmp && mine && solution ? diffDesigns(mine, solution) : []
   const tone = { missing: 'text-bad', fewer: 'text-warn', more: 'text-warn', extra: 'text-muted', match: 'text-ok' } as const
   const say = { missing: 'missing', fewer: 'fewer instances', more: 'more instances', extra: 'not in reference', match: 'matches' } as const
+  const passed = r.checks.filter(check => check.pass).length
+  const canReview = !interview && hasReviewableFix(p) && passed < r.checks.length
+  const check = checkpoint && r.checks.find(item => item.req.id === checkpoint.requirement.id)
   return (
     <div className="h-full overflow-auto p-6"><div className="max-w-3xl mx-auto space-y-4">
       <div className="card p-6 flex items-center gap-6">
         <div className="text-6xl font-bold font-display text-accent">{r.score}</div>
-        <div><div className="text-muted text-sm">/ 100</div><div className="font-semibold">{r.score >= 100 ? 'Production ready' : r.score >= 70 ? 'Solved: a few gaps left' : 'Not yet: see the failed checks'}</div>
+        <div><div className="text-muted text-sm">/ 100{(cachingPilot || checkpoint) && ' · Simulation score'}</div><div className="font-semibold">{cachingPilot || checkpoint ? `${passed} of ${r.checks.length} simulated checks passed` : r.score >= 100 ? 'Production ready' : r.score >= 70 ? 'Solved: a few gaps left' : 'Not yet: see the failed checks'}</div>
           <div className="text-xs text-muted font-mono mt-1">${r.totalCost.toLocaleString()}{budget ? ` / $${budget.toLocaleString()}` : ''}/mo · p95 ≈ {r.p95}ms</div></div>
         {solution && mine && <button className="btn btn-ghost ml-auto" onClick={() => setCmp(c => !c)}><GitCompare size={15} />{cmp ? 'Hide comparison' : 'Compare with solution'}</button>}
       </div>
+      {cachingPilot && <section className="card space-y-3 p-4 text-sm" aria-label="What this result verifies">
+        <p>Scored at the problem’s 20,000 requests/s, independent of the canvas load and chaos controls. Latency and cost are model estimates.</p>
+        <p>The checks cover modeled capacity and one cache path. They do not prove production readiness or test cache expiry or failover.</p>
+        {r.warnings.length > 0 && <ul className="list-disc space-y-1 pl-5 text-warn">{r.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+      </section>}
+      {check && <section className="card p-4 space-y-2">
+        <h2 className="font-semibold">Chapter check {check.pass ? 'passed' : 'failed'}: {check.req.text}</h2>
+        <p>{check.detail}</p>
+        {!cachingPilot && <p className="text-sm text-muted">Scored under the exercise’s baseline workload, independent of live load and chaos controls.</p>}
+      </section>}
+      {canReview && <Link className="btn btn-primary" to={check && !check.pass && checkpoint ? checkpoint.reviewUrl : `/flashcards?problem=${encodeURIComponent(p.id)}`}>
+        {cachingPilot ? 'Review my caching mistakes' : 'Review my mistakes'}
+      </Link>}
       <ProblemResultsSlot problem={p} mode={mode} design={mine} simResult={r} onLoadDesign={onLoadDesign} />
       {cmp && (
         <div className="card p-4"><div className="font-semibold mb-1">Your design vs the reference</div>

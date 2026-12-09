@@ -12,6 +12,7 @@ import Learning from './pages/Learning'
 import Concepts from './pages/Concepts'
 import ConceptPage from './pages/ConceptPage'
 import GuidePage from './pages/GuidePage'
+import ScenarioFix from './pages/ScenarioPractice'
 import TrackPage from './pages/TrackPage'
 import ProblemPage from './pages/ProblemPage'
 import Profile from './pages/Profile'
@@ -229,6 +230,7 @@ export default function App() {
             <Route path="/roadmaps/:slug" element={<TrackPage />} />
             <Route path="/learn" element={<Learning />} />
             <Route path="/learn/:slug" element={<GuidePage />} />
+            <Route path="/learn/fix/:scenario" element={<ScenarioFix />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/flashcards" element={<Flashcards />} />
             <Route path="/me" element={<Profile />} />

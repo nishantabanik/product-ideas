@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { CheckCircle2, Hammer, Wrench } from 'lucide-react'
-import { guideBySlug, labsFor } from '../content'
+import { GUIDES, guideBySlug, hasReviewableFix, labsFor } from '../content'
+import { chapterPractice } from '../content/coverage/chapter-practice'
 import { chapterDiagram, guideDiagram } from '../content/diagrams'
-import { SYSTEMS_FOUNDATIONS, SYSTEMS_FOUNDATIONS_SLUG } from '../content/systems-foundations'
 import BlockView from '../components/BlockView'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import { useApp } from '../store'
@@ -29,8 +29,18 @@ export default function GuidePage() {
     })
     return () => io.disconnect()
   }, [g, markChapter])
-  if (!g) return <div className="p-16 text-center">Guide not found. <Link className="text-accent" to="/learn">Back</Link></div>
+  if (!g) {
+    const words = slug.split('-').filter(w => w.length > 2)
+    const near = GUIDES.filter(x => words.some(w => x.slug.split('-').includes(w))).slice(0, 5)
+    return (
+      <div className="p-16 text-center">
+        Guide not found. <Link className="text-accent" to="/learn">Back</Link>
+        {near.length > 0 && <p className="mt-4">Did you mean: {near.map((x, i) => <span key={x.slug}>{i > 0 && ', '}<Link className="text-accent" to={`/learn/${x.slug}`}>{x.title}</Link></span>)}</p>}
+      </div>
+    )
+  }
   const labs = labsFor(g)
+  const hasFixPractice = labs.some(hasReviewableFix)
   return (
     <div className="max-w-[1300px] mx-auto px-4 py-8 grid lg:grid-cols-[260px_1fr] gap-10">
       <aside className="hidden lg:block">
@@ -50,11 +60,12 @@ export default function GuidePage() {
         <p className="text-lg text-muted mt-3">{g.intro}</p>
         <div className="card p-4 mt-5"><div className="chip border-0 px-0 text-accent">By the end</div><p className="mt-1">{g.outcome}</p>
           <div className="text-xs text-muted mt-2">{g.chapters.length} chapters · {labs.length} labs</div></div>
+        {hasFixPractice && <a href="#fix-practice" className="btn btn-ghost mt-4"><Wrench size={15} />Jump to Fix practice</a>}
         {guideDiagram(g.slug) && <div className="mt-5"><ConceptDiagramView diagram={guideDiagram(g.slug)!} /></div>}
         <div className="grid sm:grid-cols-2 gap-2 mt-6">{g.chapters.map(c => <a key={c.id} href={`#${c.id}`} className="card p-3 hover:border-accent"><div className="font-medium text-sm">{c.title}</div><div className="text-xs text-muted">{c.summary}</div></a>)}</div>
         {g.chapters.map((c, i) => {
+          const practice = chapterPractice(`${g.slug}/${c.id}`)
           const diagram = chapterDiagram(g, c)
-          const primer = g.slug === SYSTEMS_FOUNDATIONS_SLUG && SYSTEMS_FOUNDATIONS.find(topic => topic.chapter === c.id)
           // Show a figure only when the concept changes, so a long guide does not repeat the same diagram.
           const prev = i === 0 ? guideDiagram(g.slug)?.id : chapterDiagram(g, g.chapters[i - 1])?.id
           const show = diagram && diagram.id !== prev
@@ -62,26 +73,28 @@ export default function GuidePage() {
             <section key={c.id} id={c.id} data-ch={c.id} ref={el => { refs.current[c.id] = el }} className="pt-14 scroll-mt-16">
               <div className="flex items-baseline gap-3"><span className="text-4xl font-bold text-accent/70 font-mono">{String(i + 1).padStart(2, '0')}</span><span className="chip">{c.tag}</span></div>
               <h2 className="text-2xl font-bold mt-2">{c.title}</h2>
-              {primer && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                <Link className="text-accent hover:underline" to={`/concepts/${primer.concept}`}>Watch the visual primer</Link>
-                {c.id === 'networking' && <>
-                  <Link className="text-accent hover:underline" to="/concepts/cloud-networking-path">Cloud routes &amp; firewalls</Link>
-                  <Link className="text-accent hover:underline" to="/concepts/sec-web-basics">Web &amp; API security</Link>
-                </>}
-              </div>}
               {show && <div className="mt-4"><ConceptDiagramView diagram={diagram} compact /></div>}
               <div className="space-y-5 mt-4">{c.blocks.map((b, j) => <BlockView key={j} b={b} qkey={`${g.slug}/${c.id}/${j}`} />)}</div>
+              {practice && <div className="card mt-5 p-4 space-y-2">
+                <p className="text-sm">{practice.kind === 'reuse' ? practice.requirement.text : practice.scenario.title}</p>
+                <Link className="btn btn-primary" to={practice.fixUrl}><Wrench size={15} />Try the fix</Link>
+              </div>}
               <div data-end={c.id} className="h-px" />
             </section>
           )
         })}
         {g.references?.length ? <section className="card p-5 mt-10"><h2 className="text-lg font-semibold">Primary references</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{g.references.map(ref => <li key={ref.url}><a href={ref.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{ref.label} ↗</a></li>)}</ul><p className="mt-3 text-xs text-muted">Standards and vendor guidance evolve. Check the linked source and your organization's policies before applying a control.</p></section> : null}
-        {labs.length > 0 && <section className="pt-14"><h2 className="text-2xl font-bold">Labs for this guide</h2>
-          <div className="grid sm:grid-cols-2 gap-3 mt-4">{labs.map(p => (
-            <div key={p.id} className="card p-4"><div className="flex items-center gap-2 font-mono text-xs"><span className="text-accent">Build: {p.buildId}</span><span className="text-muted">Fix: {p.fixId}</span></div><div className="font-semibold">{p.title}</div>
-              <div className="text-xs text-muted mt-1">{p.concepts.join(' · ')}</div>
-              <div className="flex gap-2 mt-3"><Link to={`/problems/${p.buildId}`} className="btn btn-primary !py-1 text-xs"><Hammer size={13} />Build</Link>{p.broken && <Link to={`/problems/${p.fixId}`} className="btn btn-ghost !py-1 text-xs"><Wrench size={13} />Fix</Link>}{best[p.id] != null && <span className="text-xs font-mono ml-auto self-center">{best[p.id]}/100</span>}</div>
-            </div>))}</div></section>}
+        {labs.length > 0 && <section className="pt-14 scroll-mt-16" id={hasFixPractice ? 'fix-practice' : undefined} ref={el => { refs.current['fix-practice'] = hasFixPractice ? el : null }}>
+          <h2 className="text-2xl font-bold">Labs for this guide</h2>
+          <div className="grid sm:grid-cols-2 gap-3 mt-4">{labs.map(p => {
+            const hasFix = hasReviewableFix(p)
+            return (
+              <div key={p.id} className="card p-4"><div className="flex items-center gap-2 font-mono text-xs"><span className="text-accent">Build: {p.buildId}</span>{hasFix && <span className="text-muted">Fix: {p.fixId}</span>}</div><div className="font-semibold">{p.title}</div>
+                <div className="text-xs text-muted mt-1">{p.concepts.join(' · ')}</div>
+                <div className="flex gap-2 mt-3"><Link to={`/problems/${p.buildId}`} className="btn btn-primary !py-1 text-xs"><Hammer size={13} />Build</Link>{hasFix && <Link to={`/problems/${p.fixId}`} className="btn btn-ghost !py-1 text-xs"><Wrench size={13} />Fix practice</Link>}{best[p.id] != null && <span className="text-xs font-mono ml-auto self-center">{best[p.id]}/100</span>}</div>
+              </div>
+            )
+          })}</div></section>}
       </article>
     </div>
   )
