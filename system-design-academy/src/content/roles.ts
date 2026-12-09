@@ -316,6 +316,54 @@ export const ROLES: RoleRoadmap[] = [
       },
     ],
   },
+  {
+    id: 'forward-deployed-engineer',
+    name: 'Forward Deployed Engineer (FDE)',
+    family: 'cloud-platform',
+    whoFor: 'Customer-facing systems engineers integrating messy legacy APIs, CDC pipelines, VPC/PrivateLink boundaries, and incident fixes fast.',
+    prerequisites: ['Backend APIs & SQL fundamentals', 'Container & networking basics'],
+    estimatedHours: 24,
+    availability: 'partial',
+    sections: [
+      {
+        title: 'Integration, CDC Pipelines & Blast-Radius Isolation',
+        guideSlugs: ['apis-communication', 'queues', 'pubsub-events', 'reliability-patterns', 'observability', 'cloud-zero-trust-security'],
+        problemIds: ['SSA0005', 'SSA0012', 'CLD0001', 'CLD0012'],
+      },
+    ],
+  },
+  {
+    id: 'inference-engineer',
+    name: 'Inference Engineer',
+    family: 'ai-llm',
+    whoFor: 'Engineers optimizing LLM/model serving: VRAM & KV-cache sizing, continuous batching, quantization, TTFT/TPOT SLOs, and $/1M tokens.',
+    prerequisites: ['Distributed systems basics', 'Transformer & GPU memory fundamentals'],
+    estimatedHours: 24,
+    availability: 'partial',
+    sections: [
+      {
+        title: 'LLM Serving, Caching, Latency & Cost Optimization',
+        guideSlugs: ['llm-serving-cost', 'online-inference', 'caching', 'load-balancing', 'cost-optimization', 'observability'],
+        problemIds: ['SSA0021', 'SSA0077', 'CLD0004'],
+      },
+    ],
+  },
+  {
+    id: 'ai-infrastructure-architect',
+    name: 'AI Infrastructure Engineer & Architect',
+    family: 'ai-llm',
+    whoFor: 'Architects designing multi-node GPU clusters, NVLink/InfiniBand topologies, multi-tenant scheduling, and resilient AI platforms.',
+    prerequisites: ['Kubernetes & cloud networking', 'GPU serving & distributed training concepts'],
+    estimatedHours: 30,
+    availability: 'partial',
+    sections: [
+      {
+        title: 'GPU Clusters, Multi-Tenant Isolation & High-Availability AI',
+        guideSlugs: ['kubernetes-cluster-architecture', 'llm-serving-cost', 'rag-foundations', 'reliability-patterns', 'cloud-zero-trust-security'],
+        problemIds: ['CLD0001', 'CLD0004', 'CLD0012'],
+      },
+    ],
+  },
 ]
 
 export const roleById = (id: string): RoleRoadmap | undefined => ROLES.find(r => r.id === id)

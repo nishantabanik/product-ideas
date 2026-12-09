@@ -7,6 +7,7 @@ import { chapterDiagram, guideDiagram } from '../content/diagrams'
 import BlockView from '../components/BlockView'
 import ConceptDiagramView from '../components/ConceptDiagram'
 import { useApp } from '../store'
+import NextStepStrip from '../features/proof-platform/NextStepStrip'
 
 export default function GuidePage() {
   const { slug = '' } = useParams()
@@ -84,6 +85,7 @@ export default function GuidePage() {
           )
         })}
         {g.references?.length ? <section className="card p-5 mt-10"><h2 className="text-lg font-semibold">Primary references</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm">{g.references.map(ref => <li key={ref.url}><a href={ref.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{ref.label} ↗</a></li>)}</ul><p className="mt-3 text-xs text-muted">Standards and vendor guidance evolve. Check the linked source and your organization's policies before applying a control.</p></section> : null}
+        <div className="mt-8"><NextStepStrip slug={g.slug} track={g.track} problemId={labs[0]?.buildId} /></div>
         {labs.length > 0 && <section className="pt-14 scroll-mt-16" id={hasFixPractice ? 'fix-practice' : undefined} ref={el => { refs.current['fix-practice'] = hasFixPractice ? el : null }}>
           <h2 className="text-2xl font-bold">Labs for this guide</h2>
           <div className="grid sm:grid-cols-2 gap-3 mt-4">{labs.map(p => {

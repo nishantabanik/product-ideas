@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bot, PanelRightClose, PanelRightOpen, Send, Sparkles } from 'lucide-react'
+import { Bot, Flame, PanelRightClose, PanelRightOpen, Send, Sparkles } from 'lucide-react'
 import DesignCanvas from '../components/DesignCanvas'
 import ModelPicker from '../components/ModelPicker'
 import Markdownish from '../components/Markdownish'
@@ -8,6 +8,8 @@ import { useApp, type SavedDesign } from '../store'
 import { chat } from '../ai/providers'
 import { ARCHITECT_SYSTEM, describeDesign, parseArchitecture } from '../ai/architect'
 import { SandboxToolbarSlot } from '../components/SandboxExtensions'
+import ChaosPanel from '../features/proof-platform/ChaosPanel'
+import { PROOF_PLATFORM_FLAGS } from '../features/proof-platform/config'
 
 type Msg = { role: 'user' | 'assistant'; content: string }
 const EXAMPLES = [
@@ -23,6 +25,7 @@ export default function Sandbox() {
   const [reads, setReads] = useState(90)
   const [title, setTitle] = useState('architecture')
   const [chatOpen, setChatOpen] = useState(true)
+  const [warRoomOpen, setWarRoomOpen] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,13 +60,29 @@ export default function Sandbox() {
         <label className="flex items-center gap-2">Reads <input type="number" value={reads} min={0} max={100} onChange={e => setReads(+e.target.value || 0)} className="w-16 bg-surface-2 border border-line rounded px-2 py-1 font-mono" />%</label>
         <div className="ml-auto flex items-center gap-2">
           <SandboxToolbarSlot title={title} trafficRps={rps} readRatio={reads / 100} getDesign={() => current.current} onLoadDesign={d => { setPending(d); setResetKey(k => k + 1) }} />
+          {PROOF_PLATFORM_FLAGS.chaosDrills && (
+            <button className={`btn !py-1 ${warRoomOpen ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setWarRoomOpen(o => !o)}>
+              <Flame size={15} className={warRoomOpen ? '' : 'text-bad'} /> War Room
+            </button>
+          )}
           <button className="btn btn-ghost !py-1" onClick={() => setChatOpen(o => !o)}>{chatOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />} AI Architect</button>
         </div>
       </div>
       <div className="flex-1 min-h-0 flex">
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 relative">
           <DesignCanvas problem={problem} initial={designs.sandbox} resetKey={resetKey} loadDesign={pending} exportName={title}
             onChange={d => { current.current = d; saveDesign('sandbox', d) }} />
+          {PROOF_PLATFORM_FLAGS.chaosDrills && warRoomOpen && (
+            <div className="absolute inset-0 z-20 bg-bg">
+              <ChaosPanel
+                nodes={(current.current?.nodes ?? []).map(n => ({ id: n.id, type: n.type, replicas: n.replicas ?? 1, config: n.config }))}
+                edges={(current.current?.edges ?? []).map(([source, target]) => ({ source, target }))}
+                trafficRps={rps}
+                readRatio={reads / 100}
+                onClose={() => setWarRoomOpen(false)}
+              />
+            </div>
+          )}
         </div>
         {chatOpen && (
           <aside className="w-[300px] xl:w-[360px] shrink-0 border-l border-line flex flex-col min-h-0">
