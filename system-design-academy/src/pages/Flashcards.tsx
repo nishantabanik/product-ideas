@@ -6,11 +6,20 @@ import { chapterPractice } from '../content/coverage/chapter-practice'
 import { useApp } from '../store'
 import { ScenarioPractice } from './ScenarioPractice'
 
-type GlossaryCard = { id: string; guide: string; term: string; def: string; kind: 'term' }
+type GlossaryCard = { id: string; guide: string; track: string; term: string; def: string; kind: 'term' }
 type FailedCard = AutoSrsCard & { kind: 'failed' }
 type ReviewCard = GlossaryCard | FailedCard
 
 const SESSION_SIZE = 3
+const TRACK_LABELS: { id: string; label: string }[] = [
+  { id: 'all', label: 'All tracks' },
+  { id: 'software', label: 'System Design' },
+  { id: 'ml', label: 'ML / AI' },
+  { id: 'llm', label: 'LLM / GenAI' },
+  { id: 'agentic', label: 'Agentic AI' },
+  { id: 'cloud', label: 'Cloud & Platform' },
+  { id: 'security', label: 'Security' },
+]
 const CACHE_CHECK = 'r2'
 const CACHING_DIAGNOSES: Partial<Record<string, string>> = {
   r1: 'Trace requests from the client and find the overloaded tier. Cache repeated public reads at the edge to reduce app load. Put Redis on the path from the app to Postgres so only read misses and writes reach the database.',
@@ -38,6 +47,9 @@ function Review({ lab, checkpoint }: { lab?: Problem; checkpoint?: Extract<Retur
   const caching = lab?.id === 'SSA0021'
   const { notes, setNote, award, srsAutoCards, lastFailedChecks } = useApp()
   const [filter, setFilter] = useState<'all' | 'terms' | 'failed'>('all')
+  const [track, setTrack] = useState('all')
+  const [shortSession, setShortSession] = useState(true)
+  const [confidence, setConfidence] = useState<'sure' | 'unsure' | null>(null)
   const [flip, setFlip] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [reviewed, setReviewed] = useState<string[]>([])
@@ -45,14 +57,14 @@ function Review({ lab, checkpoint }: { lab?: Problem; checkpoint?: Extract<Retur
   const terms = useMemo<GlossaryCard[]>(
     () => GUIDES.flatMap(g => g.chapters.flatMap(c =>
       c.blocks.flatMap(b => b.kind === 'terms'
-        ? b.items.map(t => ({ id: `${g.slug}:${t.term}`, guide: g.title, term: t.term, def: t.def, kind: 'term' as const }))
+        ? b.items.map(t => ({ id: `${g.slug}:${t.term}`, guide: g.title, track: g.track, term: t.term, def: t.def, kind: 'term' as const }))
         : [],
       ),
     )),
     [],
   )
 
-  const state: Record<string, { box: number; due: number; term?: string; def?: string }> = useMemo(() => {
+  const state: Record<string, { box: number; due: number; term?: string; def?: string; confidentlyWrong?: boolean }> = useMemo(() => {
     try { return JSON.parse(notes.__srs ?? '{}') } catch { return {} }
   }, [notes.__srs])
 
@@ -80,24 +92,36 @@ function Review({ lab, checkpoint }: { lab?: Problem; checkpoint?: Extract<Retur
     return [...byId.values()]
   }, [srsAutoCards, state])
 
-  const allCards: ReviewCard[] = filter === 'failed' ? failed : filter === 'terms' ? terms : [...failed, ...terms]
-  const due = allCards.filter(card => (state[card.id]?.due ?? ('due' in card ? card.due : 0)) <= now)
-  const card = due[0]
+  const filteredTerms = track === 'all' ? terms : terms.filter(t => t.track === track)
+  const filteredFailed = track === 'all' ? failed : failed.filter(f => {
+    const g = guideForProblem({ id: f.problemId, section: '' } as Problem)
+    return g?.track === track
+  })
+  const allCards: ReviewCard[] = filter === 'failed' ? filteredFailed : filter === 'terms' ? filteredTerms : [...filteredFailed, ...filteredTerms]
+  const due = allCards
+    .filter(card => (state[card.id]?.due ?? ('due' in card ? card.due : 0)) <= now)
+    .sort((a, b) => Number(Boolean(state[b.id]?.confidentlyWrong)) - Number(Boolean(state[a.id]?.confidentlyWrong)) || (a.kind === b.kind ? 0 : a.kind === 'failed' ? -1 : 1))
+  const sessionDone = shortSession && reviewed.length >= SESSION_SIZE
+  const card = sessionDone ? undefined : due.find(c => !shortSession || !reviewed.includes(c.id))
 
   const selectFilter = (next: 'all' | 'terms' | 'failed') => {
     setFilter(next)
     setFlip(false)
+    setConfidence(null)
     setNow(Date.now())
   }
 
-  const grade = (gradedCard: ReviewCard, ok: boolean) => {
+  const grade = (gradedCard: ReviewCard, ok: boolean, wasSure = confidence === 'sure') => {
     const clickNow = Date.now()
     const entry = state[gradedCard.id]
     const box = ok ? Math.min(5, (entry?.box ?? ('box' in gradedCard ? gradedCard.box : 0)) + 1) : 0
     const nextDue = box === 0 ? clickNow : clickNow + [0, 1, 3, 7, 14, 30][box] * 864e5
-    const gradedEntry = lab ? { ...entry, box, due: nextDue } : { box, due: nextDue }
+    const confidentlyWrong = !ok && wasSure
+    const gradedEntry = lab ? { ...entry, box, due: nextDue, confidentlyWrong } : { box, due: nextDue, confidentlyWrong }
     setNote('__srs', JSON.stringify({ ...state, [gradedCard.id]: gradedEntry }))
     setFlip(false)
+    setConfidence(null)
+    setReviewed(ids => [...ids, gradedCard.id])
     setNow(clickNow)
     if (ok) award(2)
   }
@@ -177,20 +201,40 @@ function Review({ lab, checkpoint }: { lab?: Problem; checkpoint?: Extract<Retur
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10">
-      <h1 className="text-3xl font-bold">Review</h1>
-      <p className="text-muted">Spaced repetition over {terms.length} terms and {failed.length} failed lab checks. {due.length} due now.</p>
-      <div className="flex gap-2 mt-5" aria-label="Flashcard filters">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-3xl font-bold">{shortSession ? 'Today’s review' : 'Review'}</h1>
+        <button type="button" className="btn btn-ghost text-xs" onClick={() => { setShortSession(s => !s); setReviewed([]); setFlip(false); setConfidence(null) }}>
+          {shortSession ? `Browse all due (${due.length})` : `Today’s ${SESSION_SIZE}-card queue`}
+        </button>
+      </div>
+      <p className="text-muted mt-1">
+        {shortSession
+          ? `Short ${SESSION_SIZE}-card session (${Math.min(reviewed.length, SESSION_SIZE)}/${SESSION_SIZE} done) from ${due.length} due items.`
+          : `Spaced repetition over ${filteredTerms.length} terms and ${filteredFailed.length} failed lab checks. ${due.length} due now.`}
+      </p>
+      <div className="flex flex-wrap gap-2 mt-5" aria-label="Flashcard filters">
         <button type="button" className={`btn ${filter === 'all' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => selectFilter('all')}>All cards</button>
         <button type="button" className={`btn ${filter === 'terms' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => selectFilter('terms')}>All terms</button>
         <button type="button" className={`btn ${filter === 'failed' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => selectFilter('failed')}>
-          Failed lab checks {failed.length > 0 && <span className="ml-1">({failed.length})</span>}
+          Failed lab checks {filteredFailed.length > 0 && <span className="ml-1">({filteredFailed.length})</span>}
         </button>
+        <select aria-label="Filter by track" className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm" value={track} onChange={e => { setTrack(e.target.value); setFlip(false); setConfidence(null) }}>
+          {TRACK_LABELS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
       </div>
       {card ? (
         <div className="mt-8">
+          <div className="flex items-center justify-center gap-2 mb-3 text-sm" role="group" aria-label="Confidence before reveal">
+            <span className="text-muted">Confidence:</span>
+            <button type="button" aria-pressed={confidence === 'sure'} className={`btn text-xs !py-1 ${confidence === 'sure' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setConfidence('sure')}>Sure</button>
+            <button type="button" aria-pressed={confidence === 'unsure'} className={`btn text-xs !py-1 ${confidence === 'unsure' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setConfidence('unsure')}>Unsure</button>
+          </div>
           <button type="button" onClick={() => setFlip(f => !f)} className="card w-full min-h-64 p-8 text-center grid place-items-center">
             <div>
-              <div className="chip w-fit mx-auto">{card.kind === 'failed' ? 'Failed lab check' : card.guide}</div>
+              <div className="flex flex-wrap justify-center gap-2">
+                <span className="chip w-fit">{card.kind === 'failed' ? 'Failed lab check' : card.guide}</span>
+                {state[card.id]?.confidentlyWrong && <span className="chip text-warn">Prior misconception</span>}
+              </div>
               <div className="text-2xl font-bold mt-4">{card.kind === 'failed' ? card.prompt : card.term}</div>
               {flip
                 ? <div className="mt-4 text-lg">{card.kind === 'failed' ? card.answer : card.def}</div>
@@ -204,7 +248,12 @@ function Review({ lab, checkpoint }: { lab?: Problem; checkpoint?: Extract<Retur
             </div>
           )}
         </div>
-      ) : <div className="card p-8 mt-8 text-center">All caught up. Come back tomorrow.</div>}
+      ) : (
+        <div className="card p-8 mt-8 text-center space-y-3">
+          <p>{sessionDone ? `Session complete (${SESSION_SIZE} reviewed). ${due.length} still due.` : 'All caught up. Come back tomorrow.'}</p>
+          {sessionDone && due.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setReviewed([]); setNow(Date.now()) }}>Review {SESSION_SIZE} more</button>}
+        </div>
+      )}
     </div>
   )
 }

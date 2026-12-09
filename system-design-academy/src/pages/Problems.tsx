@@ -35,7 +35,7 @@ export default function Problems() {
     (!q || (p.title + ' ' + p.section + ' ' + p.id + ' ' + p.buildId + ' ' + p.fixId + ' ' + p.concepts.join(' ')).toLowerCase().includes(q.toLowerCase())))
 
   const sel = (v: string, set: (s: string) => void, opts: [string, string][]) => (
-    <select value={v} onChange={e => set(e.target.value)} className="bg-surface border border-line rounded-md px-2 py-1.5 text-sm">{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+    <select value={v} onChange={e => set(e.target.value)} className="bg-surface border border-line rounded-md px-2 py-1.5 text-sm max-w-full min-w-0">{opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
   )
   const selectTrack = (id: 'all' | TrackId) => {
     setSection('all')
@@ -53,9 +53,9 @@ export default function Problems() {
   const random = () => { const r = rows[Math.floor(Math.random() * rows.length)]; if (r) location.assign(`/problems/${r.buildId}`) }
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 py-8 grid lg:grid-cols-[1fr_320px] gap-6">
-      <div>
-        {daily && <Link to={`/problems/${daily.buildId}`} className="card p-4 mb-4 flex items-center gap-4 hover:border-accent">
+    <div className="max-w-[1400px] mx-auto px-4 py-8 grid lg:grid-cols-[1fr_320px] gap-6 overflow-x-hidden">
+      <div className="min-w-0">
+        {daily && <Link to={`/problems/${daily.buildId}`} className="card p-4 mb-4 flex flex-wrap items-center gap-3 hover:border-accent">
           <span className="chip text-accent">Daily challenge</span><span className="font-mono text-xs text-muted">{daily.buildId}</span><span className="font-semibold">{daily.title}</span><span className="text-xs text-muted">+bonus XP</span><Play size={16} className="ml-auto text-accent" /></Link>}
 
         <div className="mb-4">
@@ -105,7 +105,7 @@ export default function Problems() {
         )}
 
         <div className="flex flex-wrap gap-2 mb-4 items-center">
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search title, SSA0001, FTS0001…" className="bg-surface border border-line rounded-md px-3 py-1.5 text-sm w-60" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search title, SSA0001, FTS0001…" className="bg-surface border border-line rounded-md px-3 py-1.5 text-sm w-full sm:w-60 min-w-0" />
           {sel(track, t => selectTrack(t as 'all' | TrackId), [['all', 'All tracks'], ...TRACKS.map(t => [t.id, t.short] as [string, string])])}
           {sel(section, setSection, [['all', 'All sections'], ...sections.map(s => [s, s] as [string, string])])}
           {sel(level, setLevel, [['all', 'Any level'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])}

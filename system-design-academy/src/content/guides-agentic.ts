@@ -6,6 +6,7 @@ const myth = (m: string, truth: string): Block => ({ kind: 'myth', myth: m, trut
 const table = (caption: string, head: string[], rows: string[][]): Block => ({ kind: 'table', caption, head, rows })
 const faq = (q: string, a: string): Block => ({ kind: 'faq', q, a })
 const steps = (items: string[]): Block => ({ kind: 'steps', items })
+const terms = (items: { term: string; def: string }[]): Block => ({ kind: 'terms', items })
 const ch = (id: string, tag: string, title: string, summary: string, blocks: Block[]): Chapter => ({ id, tag, title, summary, blocks })
 
 const agentLoop: Guide = {
@@ -32,10 +33,20 @@ const agentLoop: Guide = {
       p('States: IDLE → THINKING → TOOL_CALL → AWAITING_RESULT → THINKING (loop) | FINAL_ANSWER → DONE. Error states: TOOL_ERROR (retry up to N times), CONTEXT_OVERFLOW (summarise and continue), MAX_STEPS_REACHED (force final answer).'),
       key('The state machine is the operational harness. Without explicit states and transitions, agents run forever or silently fail.'),
       steps(['Agent enters THINKING state; LLM generates thought + action', 'If action = "final_answer" → DONE', 'Else validate tool name + args (JSON schema check)', 'If invalid → TOOL_ERROR (prompt to fix and retry); else AWAITING_RESULT', 'Tool executes; result appended as Observation; return to THINKING']),
+      terms([
+        { term: 'Tool Schema', def: 'JSON Schema contract describing a tool’s name, purpose, parameters, and constraints for the model.' },
+        { term: 'Idempotent Tool Call', def: 'An action that produces the same end state when retried safely after a timeout or transient error.' },
+        { term: 'Human-in-the-Loop Gate', def: 'An explicit approval pause before a high-impact or irreversible tool action executes.' },
+      ]),
     ]),
     ch('react-termination', 'Termination', 'Termination and execution budgets', 'Agents must stop within defined limits.', [
       p('Infinite loops: an agent stuck in a loop repeats the same tool call with the same args indefinitely. Detection: sliding window duplicate check on (tool, args) pairs. If 3 consecutive identical calls → inject "You appear to be looping. Try a different approach or give a final answer."'),
       p('Budget enforcement: max_steps (hard cap), max_cost_usd (stop if cumulative tool cost exceeds budget), max_duration_seconds (wall-clock timeout). Exceeding any limit → force a final answer with current information.'),
+      terms([
+        { term: 'ReAct Loop', def: 'Alternating Thought, Action (tool call), and Observation steps until the agent emits a final answer or hits a budget cap.' },
+        { term: 'Execution Budget', def: 'Hard limits on steps, cost, and wall-clock duration that stop runaway agent loops.' },
+        { term: 'Scratchpad', def: 'Running Thought/Action/Observation history kept in the context window across loop turns.' },
+      ]),
     ]),
     ch('react-implementation', 'Implementation', 'Implementing ReAct with tool calling', 'Modern implementation pattern.', [
       p('Modern LLMs (GPT-4o, Claude 3.5) support structured tool calling natively — no need to parse "Action: tool_name(args)" from text. The LLM returns a tool_use block with name and input JSON. The host executes the tool and returns a tool_result block.'),
@@ -282,6 +293,14 @@ export const promptInjectionSafety: Guide = {
     ch('pinj-safe-design', 'Safe Design', 'Safe-by-default agent design', 'Architectural constraints beat prompt-level fixes.', [
       p('Start from the assumption that the model can be manipulated. Limit each task to the minimum data scope and tool set; bind delegated identity to the original caller; enforce authorization inside each tool; isolate execution and egress; make retries idempotent; and provide cancellation, revocation, and recovery paths.'),
       key('Prompt formatting, classifiers, and human review can reduce risk, but none is a substitute for authorization and capability limits enforced outside the model.'),
+      terms([
+        { term: 'Direct Prompt Injection', def: 'Untrusted user input attempting to override system instructions or extract restricted behavior.' },
+        { term: 'Indirect Prompt Injection', def: 'Malicious instructions hidden inside retrieved documents, web pages, or tool outputs.' },
+        { term: 'Trust Boundary', def: 'The point where untrusted input or model output must be validated and authorized before accessing data or tools.' },
+        { term: 'Delegated Identity', def: 'Scoping an agent’s tool permissions to the original caller’s identity rather than a shared admin role.' },
+        { term: 'Capability Set', def: 'Minimum task-specific tools and data scopes granted to a single agent run.' },
+        { term: 'Approval Binding', def: 'Tying a user confirmation to the exact action, parameters, and expiry so it cannot be replayed.' },
+      ]),
     ]),
     ch('pinj-data-boundaries', 'Data Boundaries', 'Protect retrieval, memory and tool observations', 'Untrusted text must never grant access or authority.', [
       p('Apply caller and tenant authorization before retrieval results enter a prompt. Scope vector and keyword queries to the caller’s current permissions, include permission scope in cache keys, and re-check access when permissions can change during a session. Do not treat similarity scores, document labels, or model-generated summaries as access decisions.'),

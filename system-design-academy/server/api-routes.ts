@@ -5,6 +5,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 const makeId = (prefix: string) => `${prefix}-${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`
+const makeSessionToken = () => `tok-${crypto.randomUUID().replace(/-/g, '')}${crypto.randomUUID().replace(/-/g, '')}`
 
 type JsonResult = { ok: true; data: Record<string, unknown> } | { ok: false; response: Response }
 
@@ -253,7 +254,7 @@ async function route(
       createdAt: Date.now(),
     }
     await store.createUser(user)
-    const token = makeId('tok')
+    const token = makeSessionToken()
     await store.createSession(token, id, Date.now() + 30 * 86400_000)
     return json({ token, user: publicUser(user) }, 201)
   }
@@ -268,7 +269,7 @@ async function route(
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
       return json({ error: 'Invalid credentials' }, 401)
     }
-    const token = makeId('tok')
+    const token = makeSessionToken()
     await store.createSession(token, user.id, Date.now() + 30 * 86400_000)
     return json({ token, user: publicUser(user) })
   }

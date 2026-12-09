@@ -66,7 +66,22 @@ export default function Settings() {
       await loadModels(p.id, true)
     } catch (e) { setDevice(null); note(p.id, { kind: 'err', text: `✗ ${(e as Error).message}` }) }
   }
-  const exportData = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([localStorage.getItem('sda-v1') ?? '{}'])); a.download = 'sda-progress.json'; a.click() }
+  const exportData = () => {
+    let payload = localStorage.getItem('sda-v1') ?? '{}'
+    try {
+      const parsed = JSON.parse(payload)
+      if (parsed?.state) {
+        if (parsed.state.auth) parsed.state.auth = { token: null, user: null }
+        if (parsed.state.ai?.providers) {
+          for (const cfg of Object.values(parsed.state.ai.providers) as Record<string, unknown>[]) {
+            delete cfg.apiKey; delete cfg.refreshToken; delete cfg.accountId; delete cfg.expiresAt
+          }
+        }
+      }
+      payload = JSON.stringify(parsed)
+    } catch { /* keep raw fallback if malformed */ }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([payload])); a.download = 'sda-progress.json'; a.click()
+  }
   const importData = () => { const i = document.createElement('input'); i.type = 'file'; i.onchange = async () => { const f = i.files?.[0]; if (f) { localStorage.setItem('sda-v1', await f.text()); location.reload() } }; i.click() }
 
   const row = (id: ProviderId) => {
