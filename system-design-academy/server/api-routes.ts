@@ -286,6 +286,139 @@ async function route(
     return json({ ok: true })
   }
 
+  // ── Public aggregate stats (no PII) ──────────────────────────────────────
+  if (path === '/api/stats' && req.method === 'GET') {
+    return json(await store.getStats())
+  }
+
+  // ── OAuth provider discovery + Google / GitHub OAuth 2.0 ─────────────────
+  if (path === '/api/auth/providers' && req.method === 'GET') {
+    return json({
+      email: true,
+      google: Boolean(env?.GOOGLE_CLIENT_ID && env?.GOOGLE_CLIENT_SECRET),
+      github: Boolean(env?.GITHUB_CLIENT_ID && env?.GITHUB_CLIENT_SECRET),
+    })
+  }
+
+  if ((path === '/api/auth/oauth/google' || path === '/api/auth/oauth/github') && req.method === 'GET') {
+    const provider = path.endsWith('/google') ? 'google' : 'github'
+    const clientId = provider === 'google' ? String(env?.GOOGLE_CLIENT_ID ?? '') : String(env?.GITHUB_CLIENT_ID ?? '')
+    const clientSecret = provider === 'google' ? String(env?.GOOGLE_CLIENT_SECRET ?? '') : String(env?.GITHUB_CLIENT_SECRET ?? '')
+    if (!clientId || !clientSecret) {
+      return json({ error: `${provider} OAuth is not configured on this server yet.` }, 501)
+    }
+    const origin = String(env?.OAUTH_REDIRECT_ORIGIN ?? url.origin)
+    const redirectUri = `${origin}/api/auth/oauth/${provider}/callback`
+    const state = makeSessionToken()
+    const authUrl = provider === 'google'
+      ? `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          scope: 'openid email profile',
+          state,
+        })}`
+      : `https://github.com/login/oauth/authorize?${new URLSearchParams({
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          scope: 'read:user user:email',
+          state,
+        })}`
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: authUrl,
+        'set-cookie': `sda_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600`,
+      },
+    })
+  }
+
+  if ((path === '/api/auth/oauth/google/callback' || path === '/api/auth/oauth/github/callback') && req.method === 'GET') {
+    const provider = path.includes('/google/') ? 'google' : 'github'
+    const code = url.searchParams.get('code') ?? ''
+    const state = url.searchParams.get('state') ?? ''
+    const cookieHeader = req.headers.get('cookie') ?? ''
+    const cookieState = cookieHeader.match(/sda_oauth_state=([^;]+)/)?.[1] ?? ''
+    if (!code || !state || state !== cookieState) {
+      return json({ error: 'Invalid or expired OAuth state' }, 400)
+    }
+    const clientId = provider === 'google' ? String(env?.GOOGLE_CLIENT_ID ?? '') : String(env?.GITHUB_CLIENT_ID ?? '')
+    const clientSecret = provider === 'google' ? String(env?.GOOGLE_CLIENT_SECRET ?? '') : String(env?.GITHUB_CLIENT_SECRET ?? '')
+    if (!clientId || !clientSecret) return json({ error: `${provider} OAuth not configured` }, 501)
+
+    const origin = String(env?.OAUTH_REDIRECT_ORIGIN ?? url.origin)
+    const redirectUri = `${origin}/api/auth/oauth/${provider}/callback`
+    let email = ''
+    let displayName = ''
+    let preferredHandle = ''
+
+    if (provider === 'google') {
+      const tokRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri, grant_type: 'authorization_code' }),
+      })
+      const tok = await tokRes.json() as { access_token?: string }
+      if (!tokRes.ok || !tok.access_token) return json({ error: 'Google token exchange failed' }, 502)
+      const uRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { authorization: `Bearer ${tok.access_token}` },
+      })
+      const u = await uRes.json() as { email?: string; name?: string }
+      email = (u.email ?? '').trim().toLowerCase()
+      displayName = (u.name ?? email.split('@')[0] ?? 'Learner').trim()
+      preferredHandle = (email.split('@')[0] ?? 'learner').toLowerCase().replace(/[^a-z0-9_-]/g, '')
+    } else {
+      const tokRes = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
+      })
+      const tok = await tokRes.json() as { access_token?: string }
+      if (!tokRes.ok || !tok.access_token) return json({ error: 'GitHub token exchange failed' }, 502)
+      const ghHeaders = { authorization: `Bearer ${tok.access_token}`, accept: 'application/vnd.github+json', 'user-agent': 'system-design-academy' }
+      const uRes = await fetch('https://api.github.com/user', { headers: ghHeaders })
+      const u = await uRes.json() as { login?: string; name?: string; email?: string }
+      email = (u.email ?? '').trim().toLowerCase()
+      if (!email) {
+        const emRes = await fetch('https://api.github.com/user/emails', { headers: ghHeaders })
+        const emails = await emRes.json() as Array<{ email: string; primary?: boolean; verified?: boolean }>
+        email = (emails.find(e => e.primary && e.verified) ?? emails.find(e => e.verified) ?? emails[0])?.email?.toLowerCase() ?? ''
+      }
+      preferredHandle = (u.login ?? email.split('@')[0] ?? 'gh_user').toLowerCase().replace(/[^a-z0-9_-]/g, '')
+      displayName = (u.name ?? u.login ?? 'GitHub Learner').trim()
+    }
+
+    let user = email ? await store.getUserByEmail(email) : null
+    if (!user) {
+      let handle = preferredHandle || 'learner'
+      if (await store.getUserByHandle(handle)) handle = `${handle}_${makeId('u').slice(-4)}`
+      user = {
+        id: makeId('usr'),
+        handle,
+        ...(email ? { email } : {}),
+        displayName: displayName || handle,
+        passwordHash: await hashPassword(makeSessionToken()),
+        xp: 0,
+        weekXp: 0,
+        week: currentWeekKey(),
+        solvedCount: 0,
+        leaderboardOptIn: false,
+        createdAt: Date.now(),
+      }
+      await store.createUser(user)
+    }
+
+    const sessionToken = makeSessionToken()
+    await store.createSession(sessionToken, user.id, Date.now() + 30 * 86400_000)
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: `${origin}/#oauth_token=${encodeURIComponent(sessionToken)}`,
+        'set-cookie': 'sda_oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+      },
+    })
+  }
+
   // ── Cloud progress sync (PUT is canonical; POST preserved for legacy callers) ──
   if (path === '/api/sync' && (req.method === 'PUT' || req.method === 'POST')) {
     const user = await authUser(req, store)

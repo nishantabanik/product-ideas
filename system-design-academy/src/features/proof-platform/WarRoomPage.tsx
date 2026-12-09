@@ -137,12 +137,12 @@ export default function WarRoomPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="max-w-[1360px] mx-auto p-4 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
         <Flame className="text-bad" size={22} />
         <div>
-          <h1 className="font-display font-bold text-xl">War Room — Chaos &amp; Resilience Hub</h1>
-          <p className="text-sm text-muted">Filter by target role, pick a scenario or your live Sandbox, and inject faults.</p>
+          <h1 className="font-display font-bold text-xl">War Room — Chaos &amp; Resilience Workbench</h1>
+          <p className="text-sm text-muted">Pick a target architecture on the left, inject faults on the right, and harden weak spots.</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={openInSandboxToFix} className="btn btn-primary text-xs">
@@ -152,60 +152,65 @@ export default function WarRoomPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted font-semibold uppercase tracking-wider">Filter by Role:</span>
-        {ROLES.map(r => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRole(r)}
-            className={`px-3 py-1 rounded-full border transition ${role === r ? 'bg-accent text-accent-fg border-accent' : 'border-line hover:bg-surface-2'}`}
-          >
-            {r === 'all' ? 'All Roles' : r}
-          </button>
-        ))}
-      </div>
+      <div className="grid lg:grid-cols-[320px_1fr] gap-6 items-start">
+        <aside className="card p-3 space-y-3 lg:sticky lg:top-20" aria-label="Target architectures">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted px-1">Filter by Role</div>
+          <div className="flex flex-wrap gap-1.5">
+            {ROLES.map(r => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRole(r)}
+                className={`px-2.5 py-1 rounded-full text-[11px] border transition ${role === r ? 'bg-accent text-accent-fg border-accent' : 'border-line hover:bg-surface-2'}`}
+              >
+                {r === 'all' ? 'All Roles' : r}
+              </button>
+            ))}
+          </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {hasSandbox && (
-          <button
-            type="button"
-            onClick={() => setSource('sandbox')}
-            className={`text-left card p-3.5 transition ${source === 'sandbox' ? 'border-accent bg-surface-2' : 'hover:border-line'}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-sm">My Live Sandbox</span>
-              <span className="chip text-[10px]">{sandboxDesign!.nodes.length} nodes</span>
-            </div>
-            <p className="text-xs text-muted mt-1">Your current canvas architecture from /sandbox.</p>
-          </button>
-        )}
-        {filteredPresets.map(p => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => setSource(p.id)}
-            className={`text-left card p-3.5 transition ${source === p.id ? 'border-accent bg-surface-2' : 'hover:border-line'}`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-sm">{p.label}</span>
-              <span className="chip text-[10px]">{p.role}</span>
-            </div>
-            <p className="text-xs text-muted mt-1">{p.summary}</p>
-          </button>
-        ))}
-      </div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted px-1 pt-1">Target Architectures</div>
+          <div className="space-y-1.5">
+            {hasSandbox && (
+              <button
+                type="button"
+                onClick={() => setSource('sandbox')}
+                className={`w-full text-left p-3 rounded-lg border transition ${source === 'sandbox' ? 'border-accent bg-accent/10' : 'border-line/60 hover:bg-surface-2'}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-sm">My Live Sandbox</span>
+                  <span className="chip text-[10px]">{sandboxDesign!.nodes.length} nodes</span>
+                </div>
+                <p className="text-xs text-muted mt-1">Your current canvas architecture from /sandbox.</p>
+              </button>
+            )}
+            {filteredPresets.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSource(p.id)}
+                className={`w-full text-left p-3 rounded-lg border transition ${source === p.id ? 'border-accent bg-accent/10' : 'border-line/60 hover:bg-surface-2'}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-sm leading-snug">{p.label}</span>
+                  <span className="chip text-[10px] shrink-0">{p.role}</span>
+                </div>
+                <p className="text-xs text-muted mt-1 leading-snug">{p.summary}</p>
+              </button>
+            ))}
+          </div>
+        </aside>
 
-      <div className="card overflow-hidden">
-        <ChaosPanel
-          key={`${source}:${active.defaultDrill}`}
-          initialDrill={active.defaultDrill}
-          nodes={active.design.nodes.map(n => ({ id: n.id, type: n.type, replicas: n.replicas ?? 1, config: n.config }))}
-          edges={active.design.edges.map(([s, t]) => ({ source: s, target: t }))}
-          trafficRps={active.trafficRps}
-          readRatio={active.readRatio}
-          showStandaloneLink={false}
-        />
+        <section className="card overflow-hidden">
+          <ChaosPanel
+            key={`${source}:${active.defaultDrill}`}
+            initialDrill={active.defaultDrill}
+            nodes={active.design.nodes.map(n => ({ id: n.id, type: n.type, replicas: n.replicas ?? 1, config: n.config }))}
+            edges={active.design.edges.map(([s, t]) => ({ source: s, target: t }))}
+            trafficRps={active.trafficRps}
+            readRatio={active.readRatio}
+            showStandaloneLink={false}
+          />
+        </section>
       </div>
     </div>
   )

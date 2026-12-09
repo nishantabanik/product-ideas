@@ -310,6 +310,8 @@ export function evaluateInterviewPhase(
   }
 }
 
+export { buildAdversarialChallenge, scoreAdversarialDefense, type TargetLevel, type TargetRole } from '../features/proof-platform/rubric'
+
 export function finalizeInterview(session: InterviewSessionV2): InterviewReport {
   session.remainingSeconds = Math.max(0, session.remainingSeconds)
   const phaseScores = INTERVIEW_PHASES.map(phase => {

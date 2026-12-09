@@ -5,4 +5,7 @@
 export const PROOF_PLATFORM_FLAGS = {
   chaosDrills: true,
   designDrills: true,
+  adversarialRubric: true,
+  gpuInferenceSim: true,
+  saGateAndDossier: true,
 } as const
