@@ -23,6 +23,48 @@ async function copilotToken(gh: string) {
   return t
 }
 
+const PRIVATE_HOST_RE = /\.(local|lan|internal|home|corp)$/i
+
+function isPrivateOrLoopbackIp(host: string): boolean {
+  const clean = host.replace(/^\[|\]$/g, '').toLowerCase()
+  if (clean === '::1' || clean === '::' || clean.startsWith('fe80:') || clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('::ffff:')) {
+    return true
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(clean)
+  if (!m) return false
+  const [a, b] = [Number(m[1]), Number(m[2])]
+  if (a === 0 || a === 10 || a === 127) return true
+  if (a === 169 && b === 254) return true
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 100 && b >= 64 && b <= 127) return true
+  return false
+}
+
+/** Validate a `/api/relay` target URL against SSRF in hosted environments. Returns an error message or null. */
+export function relayTargetError(t: URL, allowLocalDev = false): string | null {
+  if (!/\/(chat\/completions|models)\/?$/.test(t.pathname)) {
+    return 'Relay only forwards /models and /chat/completions'
+  }
+  if (t.username || t.password) {
+    return 'Relay target URL must not include credentials'
+  }
+  if (allowLocalDev && (t.protocol === 'http:' || t.protocol === 'https:')) {
+    return null
+  }
+  if (t.protocol !== 'https:') {
+    return 'Relay requires an HTTPS endpoint'
+  }
+  if (t.port && t.port !== '443') {
+    return 'Relay only allows default HTTPS port 443'
+  }
+  const host = t.hostname.toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || !host.includes('.') || PRIVATE_HOST_RE.test(host) || isPrivateOrLoopbackIp(host)) {
+    return 'Relay blocks local, private, metadata, and internal hosts'
+  }
+  return null
+}
+
 export async function handleProxy(req: Request, env?: ServerEnv): Promise<Response | null> {
   const url = new URL(req.url)
   if (!url.pathname.startsWith('/api/')) return null
@@ -57,7 +99,8 @@ export async function handleProxy(req: Request, env?: ServerEnv): Promise<Respon
       const target = url.searchParams.get('url') ?? ''
       let t: URL
       try { t = new URL(target) } catch { return json({ error: { message: 'Invalid endpoint URL' } }, 400) }
-      if (!/^https?:$/.test(t.protocol) || !/\/(chat\/completions|models)\/?$/.test(t.pathname)) return json({ error: { message: 'Relay only forwards /models and /chat/completions' } }, 400)
+      const targetErr = relayTargetError(t, Boolean(chatgptLogin.start))
+      if (targetErr) return json({ error: { message: targetErr } }, 400)
       const headers: Record<string, string> = { 'content-type': 'application/json' }
       const auth = req.headers.get('authorization'); if (auth) headers.authorization = auth
       if (t.hostname === 'opencode.ai') {

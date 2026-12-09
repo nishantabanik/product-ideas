@@ -15,7 +15,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:coverage": "node scripts/check-coverage.mjs",
+    "check:coverage": "node scripts/check-coverage.mjs && node scripts/check-app-integrity.mjs",
     "deploy:cf-workers": "npm run build && npx wrangler deploy",
     "deploy:cf-pages": "npm run build && npx wrangler pages deploy dist --project-name system-design-academy",
     "deploy:vercel": "npx vercel --prod",
