@@ -20,6 +20,7 @@ import Settings from './pages/Settings'
 import Flashcards from './pages/Flashcards'
 import Sandbox from './pages/Sandbox'
 import { applyTheme, THEMES, themeSwatch, type ColorMode } from './themes'
+import { apiClient, setAuthToken } from './services/apiClient'
 
 // Imported eagerly (not lazy) so server-side rendering and static export produce
 // full markup instead of a Suspense fallback.
@@ -213,6 +214,19 @@ export default function App() {
     document.documentElement.dataset.accent = accent
     applyTheme(colorTheme, colorTheme === 'legacy' ? (style === 'neon' ? 'dark' : 'light') : colorMode)
   }, [style, accent, colorTheme, colorMode])
+  useEffect(() => {
+    const m = window.location.hash.match(/oauth_token=([^&]+)/)
+    if (!m) return
+    const tok = decodeURIComponent(m[1])
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    setAuthToken(tok)
+    apiClient.me().then(res => {
+      useApp.getState().setAuthSession({
+        token: tok,
+        user: { id: res.user.id, handle: res.user.handle, email: res.user.email, displayName: res.user.displayName },
+      })
+    }).catch(() => {})
+  }, [])
   const lv = LEVEL(xp)
   const nav = ({ isActive }: { isActive: boolean }) => `px-3 py-1.5 rounded-md text-sm ${isActive ? 'text-fg bg-surface-2' : 'text-muted hover:text-fg'}`
   if (workspace) return <LocalCloudLabWorkspace labId={workspace.params.labId} />

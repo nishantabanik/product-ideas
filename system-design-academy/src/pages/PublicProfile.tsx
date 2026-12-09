@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiClient, type CertificateRecord, type PublicProfileData } from '../services/apiClient'
 import { BADGES, leagueFor, useApp } from '../store'
+import DossierPanel from '../features/proof-platform/DossierPanel'
+import { PROOF_PLATFORM_FLAGS } from '../features/proof-platform/config'
 
 export default function PublicProfile() {
   const { handle = 'alex_arch' } = useParams()
@@ -156,6 +158,7 @@ export default function PublicProfile() {
               )}
               {verifyError && <div className="text-xs text-rose-400">{verifyError}</div>}
             </div>
+            {PROOF_PLATFORM_FLAGS.saGateAndDossier && <DossierPanel solvedCount={profile.solvedCount} handle={profile.handle} />}
           </>
         ) : (
           <p className="text-sm text-muted">Profile @{handle} not found or offline.</p>

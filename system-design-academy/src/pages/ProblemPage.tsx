@@ -15,6 +15,7 @@ import { simulate, type SimResult } from '../sim/engine'
 import { chat } from '../ai/providers'
 import { formatAriaLiveScore } from '../components/a11y'
 import ChaosPanel from '../features/proof-platform/ChaosPanel'
+import AdversarialRubricPanel from '../features/proof-platform/AdversarialRubricPanel'
 import { PROOF_PLATFORM_FLAGS } from '../features/proof-platform/config'
 
 type LeftTab = 'problem' | 'requirements' | 'hint' | 'reference' | 'calc' | 'notes'
@@ -270,6 +271,9 @@ function Coach({ problemText, getDesign, onDone }: { problemText: string; getDes
   }
   return (
     <div className="h-full flex flex-col max-w-3xl mx-auto p-4">
+      {PROOF_PLATFORM_FLAGS.adversarialRubric && (
+        <AdversarialRubricPanel simResult={getDesign()?.r} onSendToCoach={send} />
+      )}
       <div className="flex-1 overflow-auto space-y-3">
         {!msgs.length && <div className="card p-6 text-center space-y-3"><Bot className="mx-auto text-accent" size={32} /><p className="text-sm text-muted">Your AI coach sees your canvas and the simulator output. Configure a provider in <Link className="text-accent" to="/settings">Settings</Link>.</p>
           <div className="flex flex-wrap gap-2 justify-center">{['Review my design', 'What would an interviewer push back on?', 'Where is my bottleneck and why?'].map(q => <button key={q} className="btn btn-ghost text-xs" onClick={() => send(q)}>{q}</button>)}</div></div>}

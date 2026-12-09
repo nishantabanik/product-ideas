@@ -3,21 +3,22 @@ import { DESIGN_DRILLS, type DrillLevel } from '../src/features/proof-platform/d
 import { ROLES } from '../src/content/roles'
 import { simulate } from '../src/sim/engine'
 
-describe('Design Drills (L1 -> L7) and new SA/AI roles', () => {
-  it('provides 21 progressive drills (3 per level across L1..L7) with valid starter designs', () => {
-    expect(DESIGN_DRILLS).toHaveLength(21)
-    expect(new Set(DESIGN_DRILLS.map(d => d.id)).size).toBe(21)
+describe('Design Drills (L1 -> L7 · 100 Scenarios) and new SA/AI roles', () => {
+  it('provides 100 progressive drills (15/15/15/15/10/10/20 across L1..L7) with valid starter designs', () => {
+    expect(DESIGN_DRILLS).toHaveLength(100)
+    expect(new Set(DESIGN_DRILLS.map(d => d.id)).size).toBe(100)
+    const expectedCounts: Record<DrillLevel, number> = { 1: 15, 2: 15, 3: 15, 4: 15, 5: 10, 6: 10, 7: 20 }
     for (const lvl of [1, 2, 3, 4, 5, 6, 7] as DrillLevel[]) {
-      expect(DESIGN_DRILLS.filter(d => d.level === lvl)).toHaveLength(3)
+      expect(DESIGN_DRILLS.filter(d => d.level === lvl), `Level ${lvl}`).toHaveLength(expectedCounts[lvl])
     }
     for (const d of DESIGN_DRILLS) {
-      expect(d.tradeoffOptions.some(o => o.correct)).toBe(true)
+      expect(d.tradeoffOptions.some(o => o.correct), d.id).toBe(true)
       const sim = simulate(
         d.starterDesign.nodes.map(n => ({ id: n.id, type: n.type, replicas: n.replicas ?? 1 })),
         d.starterDesign.edges.map(([source, target]) => ({ source, target })),
         { trafficRps: 500, readRatio: 0.9, requirements: [] },
       )
-      expect(Object.keys(sim.nodes).length).toBe(d.starterDesign.nodes.length)
+      expect(Object.keys(sim.nodes).length, d.id).toBe(d.starterDesign.nodes.length)
     }
   })
 

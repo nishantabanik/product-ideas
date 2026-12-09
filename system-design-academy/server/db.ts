@@ -17,6 +17,11 @@ export interface D1Database {
 
 export interface ServerEnv {
   DB?: D1Database
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  GITHUB_CLIENT_ID?: string
+  GITHUB_CLIENT_SECRET?: string
+  OAUTH_REDIRECT_ORIGIN?: string
   [key: string]: unknown
 }
 
@@ -406,6 +411,8 @@ export function resetDbForTests(): void {
 export interface DataStore {
   getUserById(id: string): Promise<(UserRecord & { passwordHash: string }) | null>
   getUserByHandle(handle: string): Promise<(UserRecord & { passwordHash: string }) | null>
+  getUserByEmail(email: string): Promise<(UserRecord & { passwordHash: string }) | null>
+  getStats(): Promise<{ totalUsers: number; leaderboardUsers: number; totalSolutions: number }>
   createUser(user: UserRecord & { passwordHash: string }): Promise<void>
   updateUserProgress(
     userId: string,
@@ -445,6 +452,23 @@ class MemoryStoreAdapter implements DataStore {
       if (u.handle === norm) return u
     }
     return null
+  }
+
+  async getUserByEmail(email: string) {
+    const norm = email.trim().toLowerCase()
+    for (const u of db.users.values()) {
+      if (u.email?.toLowerCase() === norm) return u
+    }
+    return null
+  }
+
+  async getStats() {
+    const all = [...db.users.values()]
+    return {
+      totalUsers: all.length,
+      leaderboardUsers: all.filter(u => u.leaderboardOptIn).length,
+      totalSolutions: db.solutions.length,
+    }
   }
 
   async createUser(user: UserRecord & { passwordHash: string }) {
@@ -683,6 +707,25 @@ export class D1StoreAdapter implements DataStore {
       .bind(handle.trim().toLowerCase())
       .first<D1UserRow>()
     return row ? mapD1User(row) : null
+  }
+
+  async getUserByEmail(email: string) {
+    const row = await this.d1
+      .prepare('SELECT * FROM users WHERE LOWER(email) = ?')
+      .bind(email.trim().toLowerCase())
+      .first<D1UserRow>()
+    return row ? mapD1User(row) : null
+  }
+
+  async getStats() {
+    const uRow = await this.d1.prepare('SELECT COUNT(*) as c FROM users').first<{ c: number }>()
+    const lbRow = await this.d1.prepare('SELECT COUNT(*) as c FROM users WHERE leaderboard_opt_in = 1').first<{ c: number }>()
+    const sRow = await this.d1.prepare('SELECT COUNT(*) as c FROM community_solutions').first<{ c: number }>()
+    return {
+      totalUsers: Number(uRow?.c ?? 0),
+      leaderboardUsers: Number(lbRow?.c ?? 0),
+      totalSolutions: Number(sRow?.c ?? 0),
+    }
   }
 
   async createUser(user: UserRecord & { passwordHash: string }) {

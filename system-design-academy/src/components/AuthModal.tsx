@@ -17,6 +17,17 @@ export function AuthModal({ open, onClose, initialMode = 'login', onAuthenticate
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [providers, setProviders] = useState<{ google: boolean; github: boolean }>({ google: false, github: false })
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return
+    fetch('/api/auth/providers')
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { google?: boolean; github?: boolean } | null) => {
+        if (d) setProviders({ google: Boolean(d.google), github: Boolean(d.github) })
+      })
+      .catch(() => {})
+  }, [open])
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return
@@ -172,6 +183,26 @@ export function AuthModal({ open, onClose, initialMode = 'login', onAuthenticate
           <button type="submit" disabled={busy} className="btn btn-primary w-full text-sm">
             {busy ? 'Please wait…' : mode === 'login' ? 'Sign In' : 'Create Account'}
           </button>
+
+          <div className="pt-3 border-t border-line space-y-2">
+            <div className="text-[11px] text-muted text-center">Or continue with OAuth</div>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={providers.google ? '/api/auth/oauth/google' : undefined}
+                onClick={e => { if (!providers.google) { e.preventDefault(); setError('Set GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET on Cloudflare to enable Google Login.') } }}
+                className={`btn btn-ghost text-xs justify-center ${!providers.google ? 'opacity-60' : ''}`}
+              >
+                Google
+              </a>
+              <a
+                href={providers.github ? '/api/auth/oauth/github' : undefined}
+                onClick={e => { if (!providers.github) { e.preventDefault(); setError('Set GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET on Cloudflare to enable GitHub Login.') } }}
+                className={`btn btn-ghost text-xs justify-center ${!providers.github ? 'opacity-60' : ''}`}
+              >
+                GitHub
+              </a>
+            </div>
+          </div>
         </form>
       </section>
     </div>
