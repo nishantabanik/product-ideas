@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Bookmark, Bot, CheckCircle2, Circle, Clock, GitCompare, Lightbulb, RotateCcw, Send, Timer, Wrench, XCircle } from 'lucide-react'
-import { diffDesigns } from '../sim/diff'
+import { diffDesignDetails, diffDesigns } from '../sim/diff'
 import DesignCanvas from '../components/DesignCanvas'
 import Calculator from '../components/Calculator'
 import Markdownish from '../components/Markdownish'
@@ -159,6 +159,7 @@ export default function ProblemPage() {
 function Results({ p, mode, r, budget, mine, solution, onLoadDesign, cachingPilot, interview, checkpoint }: { p: NonNullable<ReturnType<typeof problemById>>; mode: 'build' | 'fix'; r: SimResult; budget?: number; mine?: SavedDesign; solution?: NonNullable<ReturnType<typeof problemById>>['solution']; onLoadDesign?: (d: SavedDesign) => void; cachingPilot: boolean; interview: boolean; checkpoint?: Extract<ReturnType<typeof chapterPractice>, { kind: 'reuse' }> }) {
   const [cmp, setCmp] = useState(false)
   const rows = cmp && mine && solution ? diffDesigns(mine, solution) : []
+  const details = cmp && mine && solution ? diffDesignDetails(mine, solution) : null
   const tone = { missing: 'text-bad', fewer: 'text-warn', more: 'text-warn', extra: 'text-muted', match: 'text-ok' } as const
   const say = { missing: 'missing', fewer: 'fewer instances', more: 'more instances', extra: 'not in reference', match: 'matches' } as const
   const passed = r.checks.filter(check => check.pass).length
@@ -191,6 +192,18 @@ function Results({ p, mode, r, budget, mine, solution, onLoadDesign, cachingPilo
           <p className="text-xs text-muted mb-3">By component type and total instances. A different design can still be valid if every check passes.</p>
           <table className="w-full text-sm"><thead className="text-xs text-muted"><tr><th className="text-left py-1">Component</th><th>You</th><th>Reference</th><th className="text-left">Status</th></tr></thead>
             <tbody>{rows.map(x => <tr key={x.type} className="border-t border-line"><td className="py-1.5">{x.label}</td><td className="text-center font-mono">{x.mine || '—'}</td><td className="text-center font-mono">{x.ref || '—'}</td><td className={tone[x.status]}>{say[x.status]}</td></tr>)}</tbody></table>
+          {details && details.edges.some(e => e.status !== 'match') && (
+            <div className="mt-4 pt-3 border-t border-line">
+              <div className="text-xs font-semibold text-muted mb-2">Connections</div>
+              <table className="w-full text-xs"><tbody>{details.edges.filter(e => e.status !== 'match').map(e => <tr key={e.key} className="border-t border-line/60"><td className="py-1">{e.fromLabel} → {e.toLabel}</td><td className="text-center font-mono">{e.mine || '—'}</td><td className="text-center font-mono">{e.ref || '—'}</td><td className={tone[e.status]}>{e.status}</td></tr>)}</tbody></table>
+            </div>
+          )}
+          {details && details.config.length > 0 && (
+            <div className="mt-4 pt-3 border-t border-line">
+              <div className="text-xs font-semibold text-muted mb-2">Settings</div>
+              <table className="w-full text-xs"><tbody>{details.config.map(c => <tr key={`${c.type}:${c.setting}`} className="border-t border-line/60"><td className="py-1">{c.label} · {c.setting}</td><td className="font-mono">{c.mine}</td><td className="font-mono">{c.ref}</td></tr>)}</tbody></table>
+            </div>
+          )}
         </div>
       )}
       {r.checks.map(c => (

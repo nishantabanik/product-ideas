@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseMermaid, guessType } from '../components/mermaid'
 import { toMermaid } from '../components/exporters'
-import { diffDesigns } from './diff'
+import { diffDesignDetails, diffDesigns } from './diff'
 import { COMPONENT_MAP } from '../content/components'
 
 const behaves = (t: string) => COMPONENT_MAP[t]?.base ?? t
@@ -47,5 +47,14 @@ describe('diffDesigns', () => {
       { nodes: [{ type: 'app-server', replicas: 2 }, { type: 'mongodb' }], edges: [] },
       { nodes: [{ type: 'app-server', replicas: 7 }, { type: 'redis' }], edges: [] })
     expect(rows.map(r => [r.type, r.status])).toEqual([['redis', 'missing'], ['app-server', 'fewer'], ['mongodb', 'extra']])
+  })
+  it('compares directed connections and node config settings', () => {
+    const details = diffDesignDetails(
+      { nodes: [{ id: 'a1', type: 'app-server', config: { region: 'us-east' } }, { id: 'db1', type: 'postgres' }], edges: [['a1', 'db1']] },
+      { nodes: [{ id: 'a', type: 'app-server', config: { region: 'eu-west' } }, { id: 'r', type: 'redis' }, { id: 'd', type: 'postgres' }], edges: [['a', 'r'], ['r', 'd']] },
+    )
+    expect(details.edges.filter(e => e.status === 'missing').map(e => e.key)).toEqual(['app-server->redis', 'redis->postgres'])
+    expect(details.edges.filter(e => e.status === 'extra').map(e => e.key)).toEqual(['app-server->postgres'])
+    expect(details.config).toEqual([{ type: 'app-server', label: 'Application Server', setting: 'region', mine: 'us-east', ref: 'eu-west' }])
   })
 })

@@ -9,7 +9,7 @@ import {
   type LeaderboardEntry,
   type SolutionComment,
 } from '../services/apiClient'
-import { diffDesigns } from '../sim/diff'
+import { diffDesignDetails, diffDesigns } from '../sim/diff'
 import { useApp } from '../store'
 
 const DIFF_TONE: Record<string, string> = {
@@ -240,6 +240,7 @@ export default function Community() {
               const baselineDesign = userDesign ?? (refSolution ? { nodes: refSolution.nodes, edges: refSolution.edges } : { nodes: [], edges: [] })
               const baselineLabel = userDesign ? 'Yours' : 'Reference'
               const diffRows = openDiff[sol.id] ? diffDesigns(baselineDesign, solDesign) : []
+              const diffDetails = openDiff[sol.id] ? diffDesignDetails(baselineDesign, solDesign) : null
               const comments = commentsBySol[sol.id] ?? sol.comments ?? []
 
               return (
@@ -247,8 +248,9 @@ export default function Community() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link to={`/problems/${sol.problemId}`} className="chip text-[11px]">{sol.problemId}</Link>
+                      {sol.id.startsWith('sol-seed-') && <span className="chip text-[11px] text-warn">Demo</span>}
                       {sol.mode === 'fix' && <span className="chip text-[11px]">Fix Mode</span>}
-                      {typeof sol.score === 'number' && <span className="chip text-[11px] text-emerald-400">{sol.score}/100</span>}
+                      {typeof sol.score === 'number' && <span className="chip text-[11px] text-emerald-400" title="Client-reported simulator score">{sol.score}/100 · Self-reported</span>}
                       <span className="font-semibold">{sol.title}</span>
                       <Link to={`/u/${sol.authorHandle}`} className="text-xs text-muted hover:underline">
                         by @{sol.authorHandle}
@@ -298,6 +300,14 @@ export default function Community() {
                                 <td className="py-1 font-mono">{row.mine}</td>
                                 <td className="py-1 font-mono">{row.ref}</td>
                                 <td className={`py-1 font-mono ${DIFF_TONE[row.status] ?? ''}`}>{row.status}</td>
+                              </tr>
+                            ))}
+                            {diffDetails?.edges.filter(e => e.status !== 'match').map(edge => (
+                              <tr key={edge.key} className="border-b border-line/40">
+                                <td className="py-1">{edge.fromLabel} → {edge.toLabel}</td>
+                                <td className="py-1 font-mono">{edge.mine}</td>
+                                <td className="py-1 font-mono">{edge.ref}</td>
+                                <td className={`py-1 font-mono ${DIFF_TONE[edge.status] ?? ''}`}>{edge.status}</td>
                               </tr>
                             ))}
                           </tbody>
